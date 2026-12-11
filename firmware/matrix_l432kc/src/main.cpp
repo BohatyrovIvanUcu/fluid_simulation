@@ -1,9 +1,10 @@
 #include <Arduino.h>
+#include <dwt.h>
 #include <cmath>
 #include <cstring>
 
 // ==============================================================================
-// AUTONOMOUS INTERACTIVE FLUID SIMULATION PENDANT — STM32 FIRMWARE
+// AUTONOMOUS INTERACTIVE FLUID SIMULATION PENDANT — STM32 FIRMWARE (WITH STOP2 SLEEP)
 // ==============================================================================
 // Повна інтеграція:
 // 1. Фізичний рушій Position-Based Fluids (Macklin & Müller) + XSPH в'язкість
@@ -13,6 +14,9 @@
 // 3. Безконфліктний драйвер MPU6050 на D5 (PB6) та D4 (PB7) із захистом від
 //    хибних I2C START-умов під час сканування матриці (без засвітки D81/D82
 //    та без фантомних діагоналей).
+// 4. Апаратний режим глибокого сну STM32L4 STOP2 + RTC WakeUp + MPU6050
+//    Low-Power Cycle Mode (20 Гц, гіроскоп вимкнено) із пробудженням від
+//    сильного струшування (2-етапна перевірка без хибних спрацьовувань).
 // ==============================================================================
 
 // ------------------------------------------------------------------------------
@@ -159,6 +163,29 @@ struct FluidConfig {
     static constexpr float REPULSION_STRENGTH = 0.92f;
     static constexpr float GRAVITY_SCALE = 18.5f;     // Прискорений масштаб гравітації для малого кулона (~1.9g)
     static constexpr uint16_t PHYSICAL_LEDS = 216; // 10+12+14 + 9*16 + 14+12+10 = 216 LED!
+};
+
+// ------------------------------------------------------------------------------
+// НАЛАШТУВАННЯ РЕЖИМУ СНУ (STM32L4 STOP2 + RTC + MPU6050 CYCLE MODE)
+// ------------------------------------------------------------------------------
+struct SleepConfig {
+    static constexpr uint32_t BOOT_GRACE_MS          = 10000; // Перші 10 с після старту сон заблоковано (страховка)
+    static constexpr uint32_t IDLE_TIMEOUT_MS        = 25000; // 25 с повної нерухомості -> перехід у сон
+    static constexpr float    IDLE_MOTION_THRESH_G   = 0.08f; // Зміна прискорення > 0.08g в 3D скидає таймер сну
+    static constexpr uint32_t FADE_OUT_MS            = 900;   // Плавне затухання матриці ~0.9 с перед сном
+
+    static constexpr uint16_t SLEEP_POLL_MS          = 250;   // Інтервал патрулювання RTC у глибокому сні (4 Гц)
+    static constexpr uint16_t CONFIRM_POLL_MS        = 50;    // Швидка перевірка після 1-го поштовху (20 Гц)
+    static constexpr uint8_t  CONFIRM_WINDOW_TICKS   = 26;    // Вікно підтвердження: 26 * 50 мс = 1.3 с
+
+    // 2-етапне пробудження по реальній зміні 3D-прискорення deltaG (X, Y, Z, ±4g):
+    // Не прив'язуємось до абсолютного |a| == 1.0g, щоб заводський offset датчика не будив плату в спокої!
+    static constexpr float    WAKE_FIRST_DELTA_G     = 0.55f; // 1-й поштовх: відкриває вікно підтвердження (LED вимкнені)
+    static constexpr float    WAKE_CONFIRM_DELTA_G   = 0.75f; // Поріг сильного ривка у вікні підтвердження
+    static constexpr uint8_t  WAKE_REQUIRED_PEAKS    = 2;     // Потрібно 2 сильні піки за 1.3 с
+    static constexpr uint8_t  WAKE_PEAK_COOLDOWN     = 2;     // Мін. 100 мс (2 тики) між піками: 1 удар != 2 піки
+
+    static constexpr uint8_t  MAX_I2C_FAILS_IN_SLEEP = 12;    // Аварійний вихід зі сну, якщо I2C не відповідає
 };
 
 struct Particle {
@@ -339,6 +366,27 @@ public:
         while (millis() - t0 < frame_ms) {
             scanOnce();
         }
+    }
+
+    // Плавне затухання матриці перед переходом у STOP2 (візуальне підтвердження засинання)
+    void playFadeOut(uint32_t duration_ms) {
+        constexpr uint8_t STEPS = 9;
+        const uint32_t step_ms = (duration_ms >= STEPS) ? (duration_ms / STEPS) : 1;
+        for (uint8_t s = 0; s < STEPS; ++s) {
+            const uint8_t keep = STEPS - s; // 9 -> 1
+            const uint32_t t0 = millis();
+            while (millis() - t0 < step_ms) {
+                for (uint16_t k = 0; k < led_count_; ++k) {
+                    uint8_t us = leds_[k].pulseUs;
+                    if (us == 0) continue;
+                    uint8_t scaled = (uint8_t)((us * keep) / STEPS);
+                    if (scaled < 2) scaled = 2;
+                    pulseLedSafe(leds_[k].anodePin, leds_[k].cathodePin, scaled);
+                }
+                delayMicroseconds((uint32_t)s * 900U);
+            }
+        }
+        clearAll();
     }
 
 private:
@@ -563,12 +611,85 @@ uint8_t imuAddr = 0;
 float imuAngleRad = 0.78539816f;
 float lastRawAx = 0.70710678f;
 float lastRawAy = 0.70710678f;
+float lastRawAz = 0.0f;
+
+struct ImuFilterState {
+    uint32_t lastReadMs = 0;
+    Vec2 filteredG = Vec2(0.0f, FluidConfig::GRAVITY_SCALE);
+    bool hasValidReading = false;
+
+    // Опорний 3D-вектор для виявлення нерухомості (таймер сну)
+    float idleRefAx = 0.0f;
+    float idleRefAy = 0.0f;
+    float idleRefAz = 1.0f;
+    bool hasIdleRef = false;
+};
+
+ImuFilterState imuState;
+
+void resetImuMotionState() {
+    imuState.lastReadMs = 0;
+    imuState.hasValidReading = false;
+    imuState.hasIdleRef = false;
+}
 
 void calibrateImuDown() {
     if (lastRawAx * lastRawAx + lastRawAy * lastRawAy > 0.09f) {
         // Повертаємо систему координат так, щоб поточний вектор (lastRawAx, lastRawAy) дивився строго вниз (0, +g)
         imuAngleRad = atan2f(lastRawAx, lastRawAy);
     }
+}
+
+bool configureImuActive(uint8_t addr) {
+    if (!ImuBus::writeReg(addr, 0x6B, 0x08)) return false; // PWR_MGMT_1: вихід зі сну/Cycle, TEMP_DIS=1, internal 8 MHz
+    if (!ImuBus::writeReg(addr, 0x6C, 0x07)) return false; // PWR_MGMT_2: акселерометр ON, усі 3 осі гіроскопа OFF (-3.2 мА)
+    ImuBus::writeReg(addr, 0x19, 0x07);                    // SMPLRT_DIV = 7
+    ImuBus::writeReg(addr, 0x1A, 0x03);                    // CONFIG: DLPF 44 Hz
+    ImuBus::writeReg(addr, 0x1C, 0x00);                    // ACCEL_CONFIG: +/-2g
+    return true;
+}
+
+bool writeRegRetry(uint8_t addr, uint8_t reg, uint8_t val) {
+    if (ImuBus::writeReg(addr, reg, val)) return true;
+    delay(2);
+    return ImuBus::writeReg(addr, reg, val);
+}
+
+bool enterImuLowPowerMode() {
+    if (activeImu != IMU_MPU6050) return false;
+    // Вимикаємо DLPF перед Cycle Mode (вимога даташиту MPU-6050 для точних одиночних замірів)
+    if (!writeRegRetry(imuAddr, 0x1A, 0x00)) return false;
+    // Діапазон ±4g (8192 LSB/g), щоб різке струшування не насичувалось на межі ±2g
+    if (!writeRegRetry(imuAddr, 0x1C, 0x08)) return false;
+    // PWR_MGMT_2: LP_WAKE_CTRL = 10 (20 Гц, ~70 мкА), усі 3 осі гіроскопа у STANDBY (0x07)
+    if (!writeRegRetry(imuAddr, 0x6C, 0x87)) return false;
+    // PWR_MGMT_1: CYCLE=1 (bit 5), TEMP_DIS=1 (bit 3), SLEEP=0, CLKSEL=0 (internal 8 MHz)
+    if (!writeRegRetry(imuAddr, 0x6B, 0x28)) return false;
+    return true;
+}
+
+// Зчитування 3D-прискорення в режимі сну (±4g, 8192 LSB/g) із 1 повтором при збої шини
+bool readSleepAccel3D(float &ax, float &ay, float &az) {
+    uint8_t buf[6];
+    bool ok = ImuBus::readRegs(imuAddr, 0x3B, buf, 6);
+    if (!ok) {
+        ok = ImuBus::readRegs(imuAddr, 0x3B, buf, 6);
+    }
+    if (!ok) return false;
+
+    int16_t raw_ax = (int16_t)((buf[0] << 8) | buf[1]);
+    int16_t raw_ay = (int16_t)((buf[2] << 8) | buf[3]);
+    int16_t raw_az = (int16_t)((buf[4] << 8) | buf[5]);
+
+    if ((raw_ax == -1 && raw_ay == -1 && raw_az == -1) ||
+        (raw_ax == 0  && raw_ay == 0  && raw_az == 0)) {
+        return false;
+    }
+
+    ax = raw_ax / 8192.0f;
+    ay = raw_ay / 8192.0f;
+    az = raw_az / 8192.0f;
+    return true;
 }
 
 void detectAndInitImu() {
@@ -580,52 +701,71 @@ void detectAndInitImu() {
         ImuBus::setPins(sclCandidates[p], sdaCandidates[p]);
 
         for (uint8_t a : mpuAddrs) {
-            if (ImuBus::writeReg(a, 0x6B, 0x00)) { // PWR_MGMT_1 = 0x00 (вихід зі сну)
-                ImuBus::writeReg(a, 0x19, 0x07);   // SMPLRT_DIV = 7
-                ImuBus::writeReg(a, 0x1A, 0x03);   // CONFIG: DLPF 44 Hz
-                ImuBus::writeReg(a, 0x1B, 0x00);   // GYRO_CONFIG: +/-250 dps
-                ImuBus::writeReg(a, 0x1C, 0x00);   // ACCEL_CONFIG: +/-2g
+            if (configureImuActive(a)) {
                 activeImu = IMU_MPU6050;
                 imuAddr = a;
+                resetImuMotionState();
                 Serial.print("MPU6050 OK addr=0x");
                 Serial.println(a, HEX);
                 return;
             }
         }
     }
+    activeImu = IMU_NONE;
     ImuBus::setPins(PB6, PB7);
 }
 
-// Швидке зчитування гравітації з MPU6050 (50 Гц = раз на 20 мс, миттєвий відгук на руку)
-bool readImuMotion(Vec2 &gravity, float &omega_z, Vec2 &jerkImpulse) {
+// Швидке зчитування 3D-прискорення з MPU6050 (50 Гц = раз на 20 мс) + детекція руху для сну
+bool readImuMotion(Vec2 &gravity, float &omega_z, Vec2 &jerkImpulse, bool &motionDetected) {
+    motionDetected = false;
     if (activeImu == IMU_NONE) return false;
-
-    static uint32_t lastReadMs = 0;
-    static Vec2 filtered_g(0.0f, FluidConfig::GRAVITY_SCALE);
-    static bool hasValidReading = false;
 
     jerkImpulse = Vec2(0.0f, 0.0f);
     omega_z = 0.0f;
 
     uint32_t now = millis();
-    if (now - lastReadMs < 20) {
-        gravity = filtered_g;
-        return hasValidReading;
+    if (imuState.hasValidReading && (now - imuState.lastReadMs < 20)) {
+        gravity = imuState.filteredG;
+        return true;
     }
-    lastReadMs = now;
+    imuState.lastReadMs = now;
 
-    uint8_t buf[4];
+    uint8_t buf[6];
     if (activeImu == IMU_MPU6050) {
-        // Зчитуємо лише 4 байти ACCEL_XOUT_H..ACCEL_YOUT_L (0x3B..0x3E) за ~100 мкс!
-        if (ImuBus::readRegs(imuAddr, 0x3B, buf, 4)) {
+        // Зчитуємо 6 байтів ACCEL_X/Y/Z (0x3B..0x40) за ~150 мкс
+        if (ImuBus::readRegs(imuAddr, 0x3B, buf, 6)) {
             int16_t raw_ax = (int16_t)((buf[0] << 8) | buf[1]);
             int16_t raw_ay = (int16_t)((buf[2] << 8) | buf[3]);
+            int16_t raw_az = (int16_t)((buf[4] << 8) | buf[5]);
 
-            if (!((raw_ax == -1 && raw_ay == -1) || (raw_ax == 0 && raw_ay == 0))) {
+            if (!((raw_ax == -1 && raw_ay == -1 && raw_az == -1) ||
+                  (raw_ax == 0  && raw_ay == 0  && raw_az == 0))) {
                 float ax_g = raw_ax / 16384.0f;
                 float ay_g = raw_ay / 16384.0f;
+                float az_g = raw_az / 16384.0f;
                 lastRawAx = ax_g;
                 lastRawAy = ay_g;
+                lastRawAz = az_g;
+
+                // Перевірка 3D-руху відносно опорного стану спокою
+                if (!imuState.hasIdleRef) {
+                    imuState.idleRefAx = ax_g;
+                    imuState.idleRefAy = ay_g;
+                    imuState.idleRefAz = az_g;
+                    imuState.hasIdleRef = true;
+                    motionDetected = true;
+                } else {
+                    float dx = ax_g - imuState.idleRefAx;
+                    float dy = ay_g - imuState.idleRefAy;
+                    float dz = az_g - imuState.idleRefAz;
+                    float dsq = dx * dx + dy * dy + dz * dz;
+                    if (dsq > (SleepConfig::IDLE_MOTION_THRESH_G * SleepConfig::IDLE_MOTION_THRESH_G)) {
+                        imuState.idleRefAx = ax_g;
+                        imuState.idleRefAy = ay_g;
+                        imuState.idleRefAz = az_g;
+                        motionDetected = true;
+                    }
+                }
 
                 // Повертаємо вектор гравітації на кут припаювання MPU6050 (за замовчуванням 45 градусів):
                 float c = cosf(imuAngleRad);
@@ -636,28 +776,206 @@ bool readImuMotion(Vec2 &gravity, float &omega_z, Vec2 &jerkImpulse) {
                 Vec2 raw_g(rot_ax * FluidConfig::GRAVITY_SCALE, rot_ay * FluidConfig::GRAVITY_SCALE);
 
                 // Виявлення різкого струшування (shake impulse)
-                Vec2 dg = raw_g - filtered_g;
-                if (hasValidReading && dg.length_sq() > 28.0f) {
+                Vec2 dg = raw_g - imuState.filteredG;
+                if (imuState.hasValidReading && dg.length_sq() > 28.0f) {
                     jerkImpulse = dg * 0.20f;
                 }
 
                 // Швидкий відгук без затримки (85% нового значення, 15% згладжування)
-                if (!hasValidReading) {
-                    filtered_g = raw_g;
-                    hasValidReading = true;
+                if (!imuState.hasValidReading) {
+                    imuState.filteredG = raw_g;
+                    imuState.hasValidReading = true;
                 } else {
-                    filtered_g = filtered_g * 0.15f + raw_g * 0.85f;
+                    imuState.filteredG = imuState.filteredG * 0.15f + raw_g * 0.85f;
                 }
             }
         }
     }
 
-    gravity = filtered_g;
-    return hasValidReading;
+    gravity = imuState.filteredG;
+    return imuState.hasValidReading;
 }
 
 // ------------------------------------------------------------------------------
-// 4. ГОЛОВНИЙ ЦИКЛ ПРОШИВКИ (40 FPS СИМУЛЯЦІЯ + КЕРУВАННЯ З CLI / IMU)
+// 4. ПІДСИСТЕМА ГЛИБОКОГО СНУ STM32L432KC (STOP2 + RTC WAKEUP + WAKE-ON-SHAKE)
+// ------------------------------------------------------------------------------
+namespace SleepPower {
+    static RTC_HandleTypeDef hrtc = {};
+    static bool rtcReady = false;
+    static bool usingLse = true;
+    static uint32_t wakeTickHz = 2048; // 32768 / 16 (LSE) або 32000 / 16 (LSI)
+
+    // Усі 14 не-I2C ліній матриці + UART у чистий аналоговий Hi-Z,
+    // а 4 піни I2C (PA5/PA6/PB6/PB7) у INPUT_PULLDOWN — гасить тьмяне жевріння D21/D191 через PB3 (LD3) у STOP2!
+    inline void enterSleepPins() {
+        for (int i = 0; i < NUM_LINES; ++i) {
+            pinMode(linePins[i], INPUT_ANALOG);
+        }
+        pinMode(PA5, INPUT_PULLDOWN);
+        pinMode(PA6, INPUT_PULLDOWN);
+        pinMode(PB6, INPUT_PULLDOWN);
+        pinMode(PB7, INPUT_PULLDOWN);
+        pinMode(PA12, INPUT_ANALOG);
+        pinMode(PA2, INPUT_ANALOG);
+        pinMode(PA15, INPUT_ANALOG);
+    }
+
+    bool initRtc() {
+        __HAL_RCC_PWR_CLK_ENABLE();
+        HAL_PWR_EnableBkUpAccess();
+
+        // Вимикаємо живлення дебаг-модуля у STOP2 для чесного струму ~2 мкА на батареї
+        HAL_DBGMCU_DisableDBGStopMode();
+
+        uint32_t curSrc = __HAL_RCC_GET_RTC_SOURCE();
+        bool lseOk = (__HAL_RCC_GET_FLAG(RCC_FLAG_LSERDY) != RESET);
+
+        if (curSrc == RCC_RTCCLKSOURCE_NONE) {
+            RCC_PeriphCLKInitTypeDef periphClk = {};
+            periphClk.PeriphClockSelection = RCC_PERIPHCLK_RTC;
+            if (lseOk) {
+                periphClk.RTCClockSelection = RCC_RTCCLKSOURCE_LSE;
+                usingLse = true;
+                wakeTickHz = 2048;
+            } else {
+                RCC_OscInitTypeDef osc = {};
+                osc.OscillatorType = RCC_OSCILLATORTYPE_LSI;
+                osc.LSIState = RCC_LSI_ON;
+                if (HAL_RCC_OscConfig(&osc) != HAL_OK) {
+                    rtcReady = false;
+                    return false;
+                }
+                periphClk.RTCClockSelection = RCC_RTCCLKSOURCE_LSI;
+                usingLse = false;
+                wakeTickHz = 2000;
+            }
+            if (HAL_RCCEx_PeriphCLKConfig(&periphClk) != HAL_OK) {
+                rtcReady = false;
+                return false;
+            }
+        } else if (curSrc == RCC_RTCCLKSOURCE_LSE && lseOk) {
+            usingLse = true;
+            wakeTickHz = 2048;
+        } else {
+            // Якщо після софт-ресету RTC вже на LSI — гарантуємо, що LSI увімкнений
+            RCC_OscInitTypeDef osc = {};
+            osc.OscillatorType = RCC_OSCILLATORTYPE_LSI;
+            osc.LSIState = RCC_LSI_ON;
+            if (HAL_RCC_OscConfig(&osc) != HAL_OK) {
+                rtcReady = false;
+                return false;
+            }
+            usingLse = false;
+            wakeTickHz = 2000;
+        }
+
+        __HAL_RCC_RTC_ENABLE();
+
+        hrtc.Instance = RTC;
+        hrtc.Init.HourFormat = RTC_HOURFORMAT_24;
+        hrtc.Init.AsynchPrediv = 127;
+        hrtc.Init.SynchPrediv = usingLse ? 255 : 249;
+        hrtc.Init.OutPut = RTC_OUTPUT_DISABLE;
+        hrtc.Init.OutPutRemap = RTC_OUTPUT_REMAP_NONE;
+        hrtc.Init.OutPutPolarity = RTC_OUTPUT_POLARITY_HIGH;
+        hrtc.Init.OutPutType = RTC_OUTPUT_TYPE_OPENDRAIN;
+
+        if (HAL_RTC_Init(&hrtc) != HAL_OK) {
+            rtcReady = false;
+            return false;
+        }
+
+        HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
+        HAL_NVIC_SetPriority(RTC_WKUP_IRQn, 2, 0);
+        HAL_NVIC_EnableIRQ(RTC_WKUP_IRQn);
+
+        rtcReady = true;
+        return true;
+    }
+
+    // Відновлення 80 МГц PLL після виходу зі STOP2 (без повторного чіпання LSE)
+    void restoreSystemClockAfterStop2() {
+        RCC_OscInitTypeDef RCC_OscInitStruct = {};
+        RCC_ClkInitTypeDef RCC_ClkInitStruct = {};
+
+        RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI | RCC_OSCILLATORTYPE_MSI;
+        RCC_OscInitStruct.HSIState = RCC_HSI_ON;
+        RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
+        RCC_OscInitStruct.MSIState = RCC_MSI_ON;
+        RCC_OscInitStruct.MSICalibrationValue = 0;
+        RCC_OscInitStruct.MSIClockRange = RCC_MSIRANGE_6; // 4 МГц
+        RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+        RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_MSI;
+        RCC_OscInitStruct.PLL.PLLM = 1;
+        RCC_OscInitStruct.PLL.PLLN = 40;
+        RCC_OscInitStruct.PLL.PLLP = RCC_PLLP_DIV7;
+        RCC_OscInitStruct.PLL.PLLQ = RCC_PLLQ_DIV2;
+        RCC_OscInitStruct.PLL.PLLR = RCC_PLLR_DIV2;
+        HAL_RCC_OscConfig(&RCC_OscInitStruct);
+
+        RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK | RCC_CLOCKTYPE_SYSCLK
+                                      | RCC_CLOCKTYPE_PCLK1 | RCC_CLOCKTYPE_PCLK2;
+        RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
+        RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
+        RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+        RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
+        HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_4);
+
+        if (__HAL_RCC_GET_FLAG(RCC_FLAG_LSERDY) != RESET) {
+            HAL_RCCEx_EnableMSIPLLMode();
+        }
+    }
+
+    void sleepStop2Ms(uint16_t ms) {
+        if (!rtcReady) {
+            delay(ms);
+            return;
+        }
+
+        uint32_t ticks = ((uint32_t)ms * wakeTickHz) / 1000U;
+        uint32_t wut = (ticks > 1U) ? (ticks - 1U) : 1U;
+        if (wut > 0xFFFFU) wut = 0xFFFFU;
+
+        __HAL_PWR_CLEAR_FLAG(PWR_FLAG_WU);
+        __HAL_RTC_WAKEUPTIMER_CLEAR_FLAG(&hrtc, RTC_FLAG_WUTF);
+        __HAL_RTC_WAKEUPTIMER_EXTI_CLEAR_FLAG();
+        NVIC_ClearPendingIRQ(RTC_WKUP_IRQn);
+
+        if (HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, wut, RTC_WAKEUPCLOCK_RTCCLK_DIV16) != HAL_OK) {
+            HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
+            if (HAL_RTCEx_SetWakeUpTimer_IT(&hrtc, wut, RTC_WAKEUPCLOCK_RTCCLK_DIV16) != HAL_OK) {
+                delay(ms);
+                return;
+            }
+        }
+
+        // Обов'язково зупиняємо SysTick і скидаємо можливий відкладений прапор перед WFI
+        HAL_SuspendTick();
+        SCB->ICSR = SCB_ICSR_PENDSTCLR_Msk;
+        HAL_PWREx_EnterSTOP2Mode(PWR_STOPENTRY_WFI);
+        HAL_ResumeTick();
+
+        restoreSystemClockAfterStop2();
+        // Обов'язково перезапускаємо DWT->CYCCNT після STOP2, щоб delayMicroseconds() не завис на батареї без ST-LINK
+        dwt_init();
+        HAL_RTCEx_DeactivateWakeUpTimer(&hrtc);
+    }
+
+    bool isReady() {
+        return rtcReady;
+    }
+
+    bool isUsingLse() {
+        return usingLse;
+    }
+}
+
+extern "C" void RTC_WKUP_IRQHandler(void) {
+    HAL_RTCEx_WakeUpTimerIRQHandler(&SleepPower::hrtc);
+}
+
+// ------------------------------------------------------------------------------
+// 5. ГОЛОВНИЙ ЦИКЛ ПРОШИВКИ (60 FPS СИМУЛЯЦІЯ + КЕРУВАННЯ З CLI / IMU + СОН)
 // ------------------------------------------------------------------------------
 EmbeddedFluidSimulator fluidSim;
 bool autoRotate = false;
@@ -665,7 +983,170 @@ float autoAngle = 0.0f;
 float rotateSpeed = 0.12f;
 Vec2 dynamicAcc(0.0f, 0.0f);
 
+uint32_t bootTimeMs = 0;
+uint32_t lastActivityMs = 0;
+bool forceSleepRequested = false;
+
+const char* lastWakeReason = "BOOT";
+
+void runDeepSleepUntilShake() {
+    // Без робочого MPU6050 або RTC у сон не заходимо, щоб гарантовано не "заснути назавжди"
+    if (activeImu != IMU_MPU6050 || !SleepPower::isReady()) {
+        lastWakeReason = (activeImu != IMU_MPU6050) ? "NO_IMU" : "NO_RTC";
+        return;
+    }
+
+    Serial.println("SLEEP: fading out -> STOP2");
+    Serial.flush();
+
+    // 1. Плавне затухання матриці (користувач бачить перехід у сон)
+    fluidSim.playFadeOut(SleepConfig::FADE_OUT_MS);
+
+    // 2. Переводимо MPU6050 у Low-Power Cycle Mode (20 Гц, ±4g, гіроскоп вимкнено)
+    if (!enterImuLowPowerMode()) {
+        configureImuActive(imuAddr);
+        lastActivityMs = millis();
+        lastWakeReason = "IMU_ENTER_ERR";
+        Serial.println("SLEEP: aborted (IMU error)");
+        return;
+    }
+
+    // Чекаємо 2+ цикли вибірки 20 Гц (120 мс), щоб регістри гарантовано оновились у ±4g
+    delay(120);
+    float prevAx = 0.0f, prevAy = 0.0f, prevAz = 1.0f;
+    bool hasBase = false; // Першу пробу після першого STOP2 беремо як чисту базу спокою
+
+    // 3. Закриваємо UART і переводимо піни в режим сну
+    Serial.end();
+    SleepPower::enterSleepPins();
+
+    // 4. Цикл глибокого сну STOP2 із 2-етапним виявленням сильного струшування (тільки по deltaG!)
+    bool confirming = false;
+    uint8_t confirmTicksLeft = 0;
+    uint8_t shakePeaks = 0;
+    uint8_t peakCooldown = 0;
+    uint8_t consecutiveFails = 0;
+    uint16_t pollMs = SleepConfig::SLEEP_POLL_MS;
+    lastWakeReason = "SHAKE";
+
+    while (true) {
+        SleepPower::enterSleepPins();
+        SleepPower::sleepStop2Ms(pollMs);
+
+        float ax = 0.0f, ay = 0.0f, az = 1.0f;
+        bool ok = readSleepAccel3D(ax, ay, az);
+        SleepPower::enterSleepPins();
+
+        if (!ok) {
+            if (++consecutiveFails >= SleepConfig::MAX_I2C_FAILS_IN_SLEEP) {
+                lastWakeReason = "I2C_FAIL";
+                break; // Аварійний вихід, щоб переініціалізувати IMU
+            }
+            continue;
+        }
+        consecutiveFails = 0;
+
+        if (!hasBase) {
+            prevAx = ax;
+            prevAy = ay;
+            prevAz = az;
+            hasBase = true;
+            continue;
+        }
+
+        float dx = ax - prevAx;
+        float dy = ay - prevAy;
+        float dz = az - prevAz;
+        float deltaG = sqrtf(dx * dx + dy * dy + dz * dz);
+
+        prevAx = ax;
+        prevAy = ay;
+        prevAz = az;
+
+        if (!confirming) {
+            if (deltaG >= SleepConfig::WAKE_FIRST_DELTA_G) {
+                confirming = true;
+                confirmTicksLeft = SleepConfig::CONFIRM_WINDOW_TICKS;
+                shakePeaks = 0;
+                peakCooldown = SleepConfig::WAKE_PEAK_COOLDOWN;
+                pollMs = SleepConfig::CONFIRM_POLL_MS;
+            }
+        } else {
+            if (peakCooldown > 0) {
+                --peakCooldown;
+            } else if (deltaG >= SleepConfig::WAKE_CONFIRM_DELTA_G) {
+                ++shakePeaks;
+                peakCooldown = SleepConfig::WAKE_PEAK_COOLDOWN;
+                if (shakePeaks >= SleepConfig::WAKE_REQUIRED_PEAKS) {
+                    lastWakeReason = "SHAKE";
+                    break; // Підтверджено сильне струшування -> прокидаємось!
+                }
+            }
+
+            if (confirmTicksLeft > 0) {
+                --confirmTicksLeft;
+            }
+            if (confirmTicksLeft == 0) {
+                // Поодинокий поштовх без продовження -> назад у тихий патруль 250 мс
+                confirming = false;
+                shakePeaks = 0;
+                pollMs = SleepConfig::SLEEP_POLL_MS;
+            }
+        }
+    }
+
+    // 5. Вихід зі сну: відновлюємо піни, MPU6050 (50 Гц, ±2g), UART і робимо сплеск води
+    pinMode(PA12, INPUT);
+    clearAll();
+    Serial.begin(115200);
+
+    if (!configureImuActive(imuAddr)) {
+        detectAndInitImu();
+    } else {
+        resetImuMotionState();
+    }
+    delay(30); // Стабілізація акселерометра та DLPF після Cycle Mode
+
+    dynamicAcc = Vec2(0.0f, 0.0f);
+    fluidSim.addRotationalImpulse(5.0f);
+    fluidSim.addImpulse(Vec2(0.0f, -3.5f));
+
+    lastActivityMs = millis();
+    Serial.print("WAKE: reason=");
+    Serial.println(lastWakeReason);
+}
+
+void printSleepStatus() {
+    uint32_t now = millis();
+    uint32_t idleSec = (now - lastActivityMs) / 1000U;
+    Serial.print("STATUS: CPU=");
+    Serial.print(SystemCoreClock / 1000000U);
+    Serial.print("MHz GYRO=OFF IMU=");
+    if (activeImu == IMU_MPU6050) {
+        Serial.print("0x");
+        Serial.print(imuAddr, HEX);
+    } else {
+        Serial.print("NONE");
+    }
+    Serial.print(" RTC=");
+    Serial.print(SleepPower::isReady() ? (SleepPower::isUsingLse() ? "LSE" : "LSI") : "ERR");
+    Serial.print(" idle=");
+    Serial.print(idleSec);
+    Serial.print("s/");
+    Serial.print(SleepConfig::IDLE_TIMEOUT_MS / 1000U);
+    Serial.print("s wake=");
+    Serial.print(lastWakeReason);
+    Serial.print(" a=(");
+    Serial.print(lastRawAx, 2);
+    Serial.print(",");
+    Serial.print(lastRawAy, 2);
+    Serial.print(",");
+    Serial.print(lastRawAz, 2);
+    Serial.println(")g");
+}
+
 void handleSerialCommand(char c) {
+    lastActivityMs = millis();
     switch (c) {
         case ' ':
             autoRotate = !autoRotate;
@@ -740,6 +1221,13 @@ void handleSerialCommand(char c) {
             calibrateImuDown();
             fluidSim.resetParticles(28);
             break;
+        case 'z': case 'Z':
+            autoRotate = false;
+            forceSleepRequested = true;
+            break;
+        case 'p': case 'P':
+            printSleepStatus();
+            break;
         default:
             break;
     }
@@ -753,6 +1241,11 @@ void setup() {
     delay(60); // Час на стабілізацію живлення MPU6050
     fluidSim.init();
     detectAndInitImu();
+    SleepPower::initRtc();
+
+    bootTimeMs = millis();
+    lastActivityMs = bootTimeMs;
+    printSleepStatus();
 }
 
 void loop() {
@@ -765,11 +1258,16 @@ void loop() {
     Vec2 total_g(0.0f, FluidConfig::GRAVITY_SCALE);
     float current_omega = 0.0f;
     Vec2 shakeImpulse(0.0f, 0.0f);
+    bool imuMoved = false;
 
-    // 2. Опитування MPU6050 (50 Гц = раз на 20 мс, триває лише ~100 мкс у чистому Open-Drain)
-    if (readImuMotion(total_g, current_omega, shakeImpulse)) {
+    // 2. Опитування MPU6050 (50 Гц = раз на 20 мс, 6 байтів X/Y/Z у чистому Open-Drain)
+    if (readImuMotion(total_g, current_omega, shakeImpulse, imuMoved)) {
+        if (imuMoved) {
+            lastActivityMs = millis();
+        }
         if (shakeImpulse.length_sq() > 0.01f) {
             fluidSim.addImpulse(shakeImpulse);
+            lastActivityMs = millis();
         }
         total_g.x += dynamicAcc.x;
         total_g.y += dynamicAcc.y;
@@ -781,14 +1279,28 @@ void loop() {
         total_g = Vec2(dynamicAcc.x, FluidConfig::GRAVITY_SCALE + dynamicAcc.y);
     }
 
+    if (autoRotate) {
+        lastActivityMs = millis();
+    }
+
+    // 3. Перевірка входу у глибокий сон STOP2
+    uint32_t now = millis();
+    bool bootGracePassed = (now - bootTimeMs) >= SleepConfig::BOOT_GRACE_MS;
+    bool idleExpired = (now - lastActivityMs) >= SleepConfig::IDLE_TIMEOUT_MS;
+    if (forceSleepRequested || (bootGracePassed && idleExpired)) {
+        forceSleepRequested = false;
+        runDeepSleepUntilShake();
+        return;
+    }
+
     dynamicAcc.x *= 0.93f;
     dynamicAcc.y *= 0.93f;
     if (fabsf(dynamicAcc.x) < 0.2f) dynamicAcc.x = 0.0f;
     if (fabsf(dynamicAcc.y) < 0.2f) dynamicAcc.y = 0.0f;
 
-    // 3. Крок фізики Position-Based Fluids із вбудованим POV-скануванням (~60 Гц)
+    // 4. Крок фізики Position-Based Fluids із вбудованим POV-скануванням (~60 Гц)
     fluidSim.step(total_g, 0.025f, current_omega, true);
 
-    // 4. Високочастотне POV-відображення кадру (> 800 Гц, 14 мс між кроками фізики)
+    // 5. Високочастотне POV-відображення кадру (> 800 Гц, 14 мс між кроками фізики)
     fluidSim.displayFrame(14);
 }

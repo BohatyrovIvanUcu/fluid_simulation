@@ -83,5 +83,7 @@ make benchmark
 ---
 
 ## Documentation & Reports
+* **STM32 Firmware (`80 MHz` / `48 MHz Low-Power` + `STOP2` Sleep)**: [`firmware/matrix_l432kc/README.md`](firmware/matrix_l432kc/README.md)
 * **IEEE Defense 1 Report LaTeX**: [`docs/report_ieee_defense1.tex`](docs/report_ieee_defense1.tex)
-* **Overleaf Project**: Maintained collaboratively for Defense 1 evaluation.
+* **IEEE Defense 2 Report LaTeX**: [`docs/report_ieee_defense2.tex`](docs/report_ieee_defense2.tex)
+* **Overleaf Project**: Maintained collaboratively for Defense evaluation.
