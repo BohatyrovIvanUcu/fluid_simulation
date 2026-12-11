@@ -1,0 +1,841 @@
+[
+ {
+  "ref": "U1",
+  "fp": "Package_DFN_QFN:QFN-48-1EP_7x7mm_P0.5mm_EP5.6x5.6mm",
+  "value": "STM32F401CCU6",
+  "conn": {
+   "1": "+3V3",
+   "10": "IMU_INT1",
+   "11": "VBAT_SENSE",
+   "12": "PIN_CP0",
+   "13": "PIN_CP1",
+   "14": "PIN_CP2",
+   "15": "PIN_CP3",
+   "16": "PIN_CP4",
+   "17": "PIN_CP5",
+   "18": "PIN_CP9",
+   "19": "PIN_CP10",
+   "2": "CHG_STAT",
+   "20": "GND",
+   "21": "PIN_CP11",
+   "22": "VCAP1",
+   "23": "GND",
+   "24": "+3V3",
+   "25": "PIN_CP12",
+   "26": "PIN_CP13",
+   "27": "PIN_CP14",
+   "28": "PIN_CP15",
+   "29": "PIN_CP6",
+   "30": "PIN_CP7",
+   "31": "PIN_CP8",
+   "32": "USB_DM",
+   "33": "USB_DP",
+   "34": "SWDIO",
+   "35": "GND",
+   "36": "+3V3",
+   "37": "SWCLK",
+   "39": "SWO",
+   "40": "IMU_INT2",
+   "42": "I2C_SCL",
+   "43": "I2C_SDA",
+   "44": "BOOT0",
+   "47": "GND",
+   "48": "+3V3",
+   "49": "GND",
+   "5": "XTAL_IN",
+   "6": "XTAL_OUT",
+   "7": "NRST",
+   "8": "GND",
+   "9": "+3V3"
+  },
+  "nc": [
+   "3",
+   "4",
+   "38",
+   "41",
+   "45",
+   "46"
+  ],
+  "near": null,
+  "anchor": [
+   0,
+   0
+  ],
+  "lib": "MCU_ST_STM32F4",
+  "sym": "STM32F401CCUx"
+ },
+ {
+  "ref": "U2",
+  "fp": "Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y",
+  "value": "LSM6DS3TR-C",
+  "conn": {
+   "1": "GND",
+   "12": "+3V3",
+   "13": "I2C_SCL",
+   "14": "I2C_SDA",
+   "4": "IMU_INT1",
+   "5": "+3V3",
+   "6": "GND",
+   "7": "GND",
+   "8": "+3V3",
+   "9": "IMU_INT2"
+  },
+  "nc": [
+   "2",
+   "3",
+   "10",
+   "11"
+  ],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Sensor_Motion",
+  "sym": "LSM6DS3"
+ },
+ {
+  "ref": "U3",
+  "fp": "Package_TO_SOT_SMD:SOT-23-5",
+  "value": "MCP73831T-2ACI/OT",
+  "conn": {
+   "1": "CHG_STAT",
+   "2": "GND",
+   "3": "VBAT",
+   "4": "VBUS",
+   "5": "PROG"
+  },
+  "nc": [],
+  "near": null,
+  "anchor": [
+   -8,
+   15
+  ],
+  "lib": "Battery_Management",
+  "sym": "MCP73831-2-OT"
+ },
+ {
+  "ref": "U4",
+  "fp": "Package_TO_SOT_SMD:SOT-23-3",
+  "value": "XC6206P332MR",
+  "conn": {
+   "1": "GND",
+   "2": "+3V3",
+   "3": "VBAT"
+  },
+  "nc": [],
+  "near": null,
+  "anchor": [
+   0,
+   15
+  ],
+  "lib": "Regulator_Linear",
+  "sym": "XC6206PxxxMR"
+ },
+ {
+  "ref": "U5",
+  "fp": "Package_TO_SOT_SMD:SOT-23-6",
+  "value": "USBLC6-2SC6",
+  "conn": {
+   "1": "USB_DP",
+   "6": "USB_DP",
+   "3": "USB_DM",
+   "4": "USB_DM",
+   "2": "GND",
+   "5": "VBUS"
+  },
+  "nc": [],
+  "near": null,
+  "anchor": [
+   8,
+   15
+  ],
+  "lib": "Power_Protection",
+  "sym": "USBLC6-2SC6"
+ },
+ {
+  "ref": "J1",
+  "fp": "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+  "value": "USB_C",
+  "conn": {
+   "A1": "GND",
+   "A12": "GND",
+   "A4": "VBUS",
+   "A5": "USB_CC1",
+   "A6": "USB_DP",
+   "A7": "USB_DM",
+   "A9": "VBUS",
+   "B1": "GND",
+   "B12": "GND",
+   "B4": "VBUS",
+   "B5": "USB_CC2",
+   "B6": "USB_DP",
+   "B7": "USB_DM",
+   "B9": "VBUS",
+   "S1": "GND"
+  },
+  "nc": [
+   "A8",
+   "B8"
+  ],
+  "near": null,
+  "anchor": [
+   0,
+   19
+  ],
+  "lib": "Connector",
+  "sym": "USB_C_Receptacle_USB2.0_16P"
+ },
+ {
+  "ref": "J2",
+  "fp": "Connector_Wire:SolderWirePad_1x01_SMD_1x2mm",
+  "value": "BAT+",
+  "conn": {
+   "1": "VBAT"
+  },
+  "nc": [],
+  "near": null,
+  "anchor": [
+   -14,
+   -10
+  ],
+  "lib": "Connector",
+  "sym": "TestPoint"
+ },
+ {
+  "ref": "J3",
+  "fp": "Connector_Wire:SolderWirePad_1x01_SMD_1x2mm",
+  "value": "BAT-",
+  "conn": {
+   "1": "GND"
+  },
+  "nc": [],
+  "near": null,
+  "anchor": [
+   -14,
+   -7
+  ],
+  "lib": "Connector",
+  "sym": "TestPoint"
+ },
+ {
+  "ref": "J4",
+  "fp": "Connector:Tag-Connect_TC2030-IDC-NL_2x03_P1.27mm_Vertical",
+  "value": "SWD TC2030-NL",
+  "conn": {
+   "1": "+3V3",
+   "2": "SWDIO",
+   "3": "NRST",
+   "4": "SWCLK",
+   "5": "GND",
+   "6": "SWO"
+  },
+  "nc": [],
+  "near": null,
+  "anchor": [
+   14,
+   0
+  ],
+  "lib": "Connector_Generic",
+  "sym": "Conn_02x03_Odd_Even"
+ },
+ {
+  "ref": "TP1",
+  "fp": "TestPoint:TestPoint_Pad_D1.0mm",
+  "value": "BOOT0",
+  "conn": {
+   "1": "BOOT0"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Connector",
+  "sym": "TestPoint"
+ },
+ {
+  "ref": "TP2",
+  "fp": "TestPoint:TestPoint_Pad_D1.0mm",
+  "value": "3V3",
+  "conn": {
+   "1": "+3V3"
+  },
+  "nc": [],
+  "near": "TP1",
+  "anchor": null,
+  "lib": "Connector",
+  "sym": "TestPoint"
+ },
+ {
+  "ref": "Y1",
+  "fp": "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+  "value": "25MHz",
+  "conn": {
+   "1": "XTAL_IN",
+   "2": "GND",
+   "3": "XTAL_OUT",
+   "4": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "Crystal_GND24"
+ },
+ {
+  "ref": "R1",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "5.1k",
+  "conn": {
+   "1": "USB_CC1",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "J1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R2",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "5.1k",
+  "conn": {
+   "1": "USB_CC2",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "J1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R3",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "6.8k",
+  "conn": {
+   "1": "PROG",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U3",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "C1",
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "value": "4.7u",
+  "conn": {
+   "1": "VBUS",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U3",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C2",
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "value": "4.7u",
+  "conn": {
+   "1": "VBAT",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U3",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C3",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "1u",
+  "conn": {
+   "1": "VBAT",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U4",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C4",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "1u",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U4",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C5",
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "value": "4.7u",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C6",
+  "fp": "Capacitor_SMD:C_0603_1608Metric",
+  "value": "4.7u",
+  "conn": {
+   "1": "VCAP1",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C7",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C8",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C9",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C10",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C11",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "NRST",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C12",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "10p",
+  "conn": {
+   "1": "XTAL_IN",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "Y1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C13",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "10p",
+  "conn": {
+   "1": "XTAL_OUT",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "Y1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "R4",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "10k",
+  "conn": {
+   "1": "BOOT0",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "TP1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "C14",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U2",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "C15",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "+3V3",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U2",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "R5",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "4.7k",
+  "conn": {
+   "1": "I2C_SCL",
+   "2": "+3V3"
+  },
+  "nc": [],
+  "near": "U2",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R6",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "4.7k",
+  "conn": {
+   "1": "I2C_SDA",
+   "2": "+3V3"
+  },
+  "nc": [],
+  "near": "U2",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R7",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "220k",
+  "conn": {
+   "1": "VBAT",
+   "2": "VBAT_SENSE"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R8",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "220k",
+  "conn": {
+   "1": "VBAT_SENSE",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "C16",
+  "fp": "Capacitor_SMD:C_0402_1005Metric",
+  "value": "100n",
+  "conn": {
+   "1": "VBAT_SENSE",
+   "2": "GND"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "C"
+ },
+ {
+  "ref": "R9",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP0",
+   "2": "CP0"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R10",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP1",
+   "2": "CP1"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R11",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP2",
+   "2": "CP2"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R12",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP3",
+   "2": "CP3"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R13",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP4",
+   "2": "CP4"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R14",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP5",
+   "2": "CP5"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R15",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP6",
+   "2": "CP6"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R16",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP7",
+   "2": "CP7"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R17",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP8",
+   "2": "CP8"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R18",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP9",
+   "2": "CP9"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R19",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP10",
+   "2": "CP10"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R20",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP11",
+   "2": "CP11"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R21",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP12",
+   "2": "CP12"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R22",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP13",
+   "2": "CP13"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R23",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP14",
+   "2": "CP14"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ },
+ {
+  "ref": "R24",
+  "fp": "Resistor_SMD:R_0402_1005Metric",
+  "value": "0R",
+  "conn": {
+   "1": "PIN_CP15",
+   "2": "CP15"
+  },
+  "nc": [],
+  "near": "U1",
+  "anchor": null,
+  "lib": "Device",
+  "sym": "R"
+ }
+]

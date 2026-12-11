@@ -1,0 +1,397 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{hyperref}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}%
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}%
+}
+\makeatother
+
+\begin{document}
+
+\title{Autonomous Interactive Fluid Simulation Pendant Based on STM32}
+
+\author{\IEEEauthorblockN{Ivan Bohatyrov}
+\IEEEauthorblockA{\textit{Faculty of Applied Sciences} \\
+\textit{Ukrainian Catholic University}\\
+Lviv, Ukraine \\
+bohatyrov.pn@ucu.edu.ua}
+\and
+\IEEEauthorblockN{Ostap Sukhomlyn}
+\IEEEauthorblockA{\textit{Faculty of Applied Sciences} \\
+\textit{Ukrainian Catholic University}\\
+Lviv, Ukraine \\
+sukhomlyn.pn@ucu.edu.ua}
+\and
+\IEEEauthorblockN{Artem Serhiichuk}
+\IEEEauthorblockA{\textit{Faculty of Applied Sciences} \\
+\textit{Ukrainian Catholic University}\\
+Lviv, Ukraine \\
+serhiichuk.pn@ucu.edu.ua}
+\linebreakand
+\IEEEauthorblockN{Andriy Antoniuk}
+\IEEEauthorblockA{\textit{Faculty of Applied Sciences} \\
+\textit{Ukrainian Catholic University}\\
+Lviv, Ukraine \\
+a.antoniuk.pn@ucu.edu.ua}
+\and
+\IEEEauthorblockN{Daryna Shevchuk}
+\IEEEauthorblockA{\textit{Faculty of Applied Sciences} \\
+\textit{Ukrainian Catholic University}\\
+Lviv, Ukraine \\
+shevchuk.d@ucu.edu.ua}
+\and
+\IEEEauthorblockN{Oleksiy Hoyev}
+\IEEEauthorblockA{\textit{Industry Mentor, Software Engineer} \\
+\textit{Sigma Software}\\
+Lviv, Ukraine}
+}
+
+\maketitle
+
+\begin{abstract}
+This Defense~2 report presents the Stage~2 engineering, mathematical formalization, inherited-hardware validation, and placed custom PCB production order for an autonomous wearable pendant that simulates interactive 2D fluid dynamics on a circular matrix of 216 discrete blue LEDs. Building upon the Stage~1 C++17 Position-Based Fluids (PBF) core---occupying 5.51\,KB of static RAM (8.6\% of STM32F401 SRAM) with zero heap allocations and 0.0162\,ms per desktop step---we deployed and verified the complete physics and display pipeline on the inherited STM32 NUCLEO-L432KC platform (80\,MHz, 216-LED matrix, MPU-6050 IMU). Bring-up resolved five hardware/firmware coupling defects and raised loop performance from 40\,FPS ($\approx 180$\,Hz flicker) to 60\,FPS with $\approx 600$\,Hz flicker-free Persistence-of-Vision (POV) scanning and $<25$\,ms tilt latency via empirical gravity scaling. These findings directly informed our finalized 4-layer circular PCB ($42.1 \times 44.1$\,mm, STM32F401CCU6 @ 84\,MHz, orthogonal LSM6DS3TR-C IMU on dedicated I2C1, MCP73831 USB-C charging, and 263 SMD parts in an end-to-end chained Charlieplexing topology). We have placed the JLCPCB order for five bare PCBs with automated double-sided PCBA on two boards ($\approx\$179.78$ total, currently in fabrication and assembly), delivering an estimated 9.3--12.2\,h runtime from a 300\,mAh Li-Po cell.
+\end{abstract}
+
+\begin{IEEEkeywords}
+wearable embedded systems, Position-Based Fluids, STM32, Charlieplexing, IMU sensor, 4-layer PCB, JLCPCB PCBA
+\end{IEEEkeywords}
+
+%% =========================================================================
+%% SECTION I: INTRODUCTION
+%% =========================================================================
+\section{Introduction}
+Interactive wearable accessories and electronic pendants are predominantly limited to static patterns or pre-recorded animations. Rendering real-time physical liquid sloshing inside a compact circular wearable enclosure imposes tight coupled constraints across numerical fluid mechanics, pin-constrained LED multiplexing, inertial sensing latency, and battery autonomy.
+
+The previous year's student team built an initial proof-of-concept using an externally wired developer board stack ($\approx 8\text{--}10$\,cm overall size), making it unsuitable for daily wearable use. Our overarching goal is full miniaturization into a self-contained circular pendant ($\varnothing 45$\,mm outer enclosure, 11.5\,mm depth) built around a custom $\varnothing 42$\,mm 4-layer PCB with onboard STM32 microcontroller, 6-axis IMU, Li-Po charging, and optical diffuser.
+
+This Stage~2 (Defense~2) report documents the engineering progress achieved since Defense~1:
+\begin{enumerate}
+    \item Complete mathematical specification of the selected Position-Based Fluids (PBF) solver, XSPH viscosity, Kernel Density Estimation (KDE) LED rasterization, empirical gravity scaling, and cyclic Charlieplexing graph topology;
+    \item Empirical deployment, debugging, and FPS optimization of the simulation engine on the inherited previous-team hardware platform (\texttt{NUCLEO-L432KC} + 216-LED matrix + \texttt{MPU-6050});
+    \item Finalized 4-layer custom PCB design (\texttt{STM32F401CCU6}, \texttt{LSM6DS3TR-C}, \texttt{MCP73831}, \texttt{XC6206}, USB-C DFU/charging, Tag-Connect SWD) with updated power calculations and the placed JLCPCB PCBA production order.
+\end{enumerate}
+
+%% =========================================================================
+%% SECTION II: AIM AND OBJECTIVES
+%% =========================================================================
+\section{Aim and Objectives}
+\textbf{Aim.} To design, validate, and manufacture an autonomous, compact wearable electronic pendant that simulates realistic interactive fluid sloshing on a circular 216-LED matrix in response to user motion.
+
+\textbf{Stage~2 Objectives.}
+\begin{itemize}
+    \item Formalize and benchmark a zero-heap embedded C++17 PBF solver within $\le 64$\,KB of MCU SRAM;
+    \item Validate physics, IMU acquisition, and $\approx 600$\,Hz flicker-free POV Charlieplexing on the inherited developer prototype prior to custom fabrication;
+    \item Eliminate shared-bus, mounting-angle, and power-management constraints in a finalized 4-layer circular PCB while maintaining $\ge 5$\,h runtime from a 300\,mAh Li-Po cell;
+    \item Finalize component selection and place the JLCPCB PCBA fabrication order for the first hardware batch.
+\end{itemize}
+
+%% =========================================================================
+%% SECTION III: MATHEMATICAL MODEL OF FLUID SIMULATION & DISPLAY
+%% =========================================================================
+\section{Mathematical Model of Fluid Simulation and Display}
+
+\subsection{Simulation Paradigm Selection}
+To achieve real-time sloshing within 64\,KB of SRAM and a 1--2\,ms MCU computation budget, three fluid simulation paradigms were evaluated:
+\begin{itemize}
+    \item \emph{Eulerian Grid Navier-Stokes (Stable Fluids):} Discretizes velocity, pressure, and divergence on 2D grids and solves a coupled Poisson pressure system every step. Memory footprint and iterative linear solver cost exceed ultra-compact MCU budgets.
+    \item \emph{Cellular Automata (Falling Sand):} Ultra-lightweight bitwise grid rules, but lacks continuous momentum transfer, vortices, and coherent surface sloshing waves.
+    \item \emph{Position-Based Fluids (Selected Model):} Following Macklin and M\"uller~\cite{macklin2013}, fluid is modeled as $N$ Lagrangian particles with geometric distance constraints rather than stiff pressure forces. It guarantees unconditional numerical stability at large timesteps ($\Delta t \approx 16\text{--}25$\,ms), $O(1)$ static RAM with zero heap allocations, and sub-millisecond Cortex-M4 execution.
+\end{itemize}
+
+\subsection{Governing Equations of the PBF Core}
+The liquid domain is normalized to the unit disk $\Omega = \{\mathbf{x} \in \mathbb{R}^2 : \|\mathbf{x}\| \le 1\}$, representing the circular LED cavity. Each particle $i \in \{1, \dots, N\}$ carries position $\mathbf{x}_i^n \in \mathbb{R}^2$ and velocity $\mathbf{v}_i^n \in \mathbb{R}^2$ at discrete time $t_n$. To prevent integration instability during transient stalls, the effective timestep is clamped as $\Delta t_{\text{eff}} = \min(\Delta t, 0.033\,\text{s})$. Each step executes six sequential stages:
+
+\subsubsection{External Gravity, Damping, and Rotational Coupling}
+Velocities are first damped by atmospheric/boundary drag factor $\alpha \in \{0.988, 0.992\}$ and accelerated by the 2D gravity/inertial vector $\mathbf{g} \in \mathbb{R}^2$ measured by the IMU:
+\begin{equation}
+    \mathbf{v}_i^{(0)} = \alpha \mathbf{v}_i^n + \mathbf{g}\,\Delta t_{\text{eff}}.
+\end{equation}
+When the pendant undergoes angular rotation $\omega$ ($|\omega| > 0.01\,\text{rad/s}$), wall shear near the outer boundary ($r_i = \|\mathbf{x}_i^n\| > 0.25$) couples fluid parcels toward the tangential wall velocity $\mathbf{v}_{\text{wall}}(\mathbf{x}_i^n) = (\omega y_i^n,\; -\omega x_i^n)$ via radial coupling gain $\kappa(r_i)$, yielding coupled velocity $\mathbf{v}_i^*$ and predicted position $\mathbf{x}_i^*$:
+\begin{align}
+    \kappa(r_i) &= 0.35\,\frac{r_i - 0.25}{0.72}, \\
+    \mathbf{v}_i^* &= \mathbf{v}_i^{(0)} + \kappa(r_i)\big(\mathbf{v}_{\text{wall}}(\mathbf{x}_i^n) - \mathbf{v}_i^{(0)}\big), \\
+    \mathbf{x}_i^* &= \mathbf{x}_i^n + \mathbf{v}_i^*\,\Delta t_{\text{eff}}.
+\end{align}
+
+\subsubsection{Iterative Incompressibility and Boundary Projection}
+Over $K = 4$ Gauss-Seidel constraint sweeps, liquid incompressibility is enforced via symmetric pairwise non-penetration correction vectors $\Delta \mathbf{x}_i, \Delta \mathbf{x}_j$ whenever inter-particle distance $d_{ij} = \|\mathbf{x}_i^* - \mathbf{x}_j^*\|$ drops below $2r$ (particle radius $r = 0.12$, stiffness $k = 0.92$):
+\begin{equation}
+    \Delta \mathbf{x}_i = \frac{1}{2}\,k\,(2r - d_{ij})\,\frac{\mathbf{x}_i^* - \mathbf{x}_j^*}{d_{ij}}, \qquad \Delta \mathbf{x}_j = -\Delta \mathbf{x}_i.
+\end{equation}
+To guarantee zero particle escape, positions are radially clamped within the effective inner boundary $R_{\max} \in \{0.96, 0.97\}$ after every sweep:
+\begin{equation}
+    \mathbf{x}_i^* \leftarrow R_{\max}\,\frac{\mathbf{x}_i^*}{\|\mathbf{x}_i^*\|}, \qquad \text{if } \|\mathbf{x}_i^*\| > R_{\max}.
+\end{equation}
+With nominal $N = 28$ (60\% fill) and maximum $N = 52$ (100\% fill), pairwise evaluation requires at most $\binom{52}{2} = 1{,}326$ distance checks per sweep, fitting well within Cortex-M4 timing without spatial hashing overhead.
+
+\subsubsection{Displacement-Based Velocity Reconstruction}
+Following canonical PBF~\cite{macklin2013}, velocities are updated directly from net positional displacement over $\Delta t_{\text{eff}}$ and post-damped:
+\begin{equation}
+    \mathbf{v}_i^{\text{tmp}} = \alpha\,\frac{\mathbf{x}_i^* - \mathbf{x}_i^n}{\Delta t_{\text{eff}}}.
+\end{equation}
+Because boundary projection redirects downward impact motion tangentially along the circular wall, deriving velocity from $\mathbf{x}_i^* - \mathbf{x}_i^n$ naturally generates horizontal splash waves and meniscus sloshing while unconditionally decaying to zero at equilibrium.
+
+\subsubsection{XSPH Artificial Viscosity Filtering}
+To maintain liquid cohesion and damp high-frequency particle jitter, XSPH velocity smoothing~\cite{macklin2013,muller2003} is applied within smoothing radius $h = 2.2r = 0.264$:
+\begin{equation}
+    \mathbf{v}_i^{n+1} = \mathbf{v}_i^{\text{tmp}} + c_{\text{visc}} \sum_{j : d_{ij} < h} q_{ij}\,\big(\mathbf{v}_j^{\text{tmp}} - \mathbf{v}_i^{\text{tmp}}\big),
+\end{equation}
+where the desktop C++ core evaluates $q_{ij} = 1 - d_{ij}/h$ ($c_{\text{visc}} = 0.015$), whereas the embedded STM32 firmware replaces the square root with a \texttt{sqrtf}-free quadratic kernel $q_{ij} = 1 - d_{ij}^2 / h^2$ ($c_{\text{visc}} = 0.010$ in tuned 60\,FPS mode).
+
+\subsubsection{Kernel Density Estimation (KDE) LED Rasterization}
+Each physical LED $k \in \{1, \dots, 216\}$ resides at normalized board coordinate $\mathbf{p}_k \in [-1, 1]^2$. Continuous particle positions are mapped to 8-bit LED brightness $B_k \in [0, 255]$ via local kernel density $\rho_k$ accumulated over particle--LED distances $d_{ik} = \|\mathbf{p}_k - \mathbf{x}_i\|$ within influence radius $R_{\text{inf}}$:
+\begin{itemize}
+    \item \emph{Desktop C++ Core ($R_{\text{inf}} = 2r = 0.24$):}
+    \begin{align}
+        \rho_k &= \sum_{i : d_{ik} < R_{\text{inf}}} \left(1 - \frac{d_{ik}}{R_{\text{inf}}}\right)^2, \\
+        B_k &= \begin{cases}
+            \min(255, \lfloor 320\rho_k \rfloor), & \rho_k > 0.015, \\
+            0, & \text{otherwise.}
+        \end{cases}
+    \end{align}
+    \item \emph{Embedded STM32 Firmware ($R_{\text{inf}} = 2.05r = 0.246$, \texttt{sqrtf}-free):}
+    \begin{equation}
+        \rho_k = \sum_{i : d_{ik}^2 < R_{\text{inf}}^2} \left(1 - \frac{d_{ik}^2}{R_{\text{inf}}^2}\right)^3,
+    \end{equation}
+    quantized into four Persistence-of-Vision (POV) pulse-width tiers $t_{\text{pulse}}(\rho_k) \in \{0, 5, 11, 18\}\,\mu\text{s}$ corresponding to off, wave edge/spray, mid-depth, and dense liquid core.
+\end{itemize}
+
+\subsubsection{Empirical Gravity Scaling}
+Under standard terrestrial gravity ($g_0 = 9.81\,\text{m/s}^2$) in a unit-radius simulation, sloshing dynamics appear sluggish relative to a miniature $\varnothing 42$\,mm pendant. Exact hydrodynamic Froude scaling ($\omega_{\text{slosh}} \propto \sqrt{g/L}$) down to $L \approx 0.035\text{--}0.042$\,m would require $g \approx 280\,\text{m/s}^2$, which is numerically unstable at $\Delta t = 0.025\,\text{s}$ since $g\Delta t^2 \approx 0.18 > r = 0.12$. Instead, we empirically tuned $g_{\text{eff}} = 18.5\,\text{m/s}^2$ ($\approx 1.89g_0$), which increases wave speed by $\sqrt{1.89} \approx 1.37\times$ for crisp visual responsiveness without destabilizing the PBF solver.
+
+\subsection{Charlieplexing Graph Topology}
+With $N = 16$ tri-state GPIO lines (\texttt{HIGH}, \texttt{LOW}, \texttt{Hi-Z}), Charlieplexing~\cite{charlieplexing} addresses up to $L_{\max} = N(N-1) = 16 \times 15 = 240$ anti-parallel LEDs. Two distinct circular 216-LED PCB layouts are supported:
+\begin{enumerate}
+    \item \emph{Inherited Prototype ($16 \times 15$ Diagonal Bijection):} Rows $Y \in [0..14]$ hold $10{+}12{+}14{+}9{\times}16{+}14{+}12{+}10 = 216$ LEDs (\texttt{D04..D237}). Line indices satisfy $|\text{cIdx} - \text{aIdx}| \equiv Y + 1 \pmod{16}$, giving a closed-form bijective mapping $(X, Y) \to (a_{\text{idx}}, c_{\text{idx}})$.
+    \item \emph{Custom 4-Layer PCB (End-to-End Cyclic Chains):} To minimize via congestion on a $\varnothing 42$\,mm board, our KiCad generator decomposes the complete directed graph $K_{16}$ into cyclic diagonal chains for each step $d \in \{1,\dots,15\}$:
+    \begin{equation}
+        (a \to a+d) \;\longrightarrow\; (a+d \to a+2d) \;\longrightarrow\; \cdots \pmod{16}.
+    \end{equation}
+    When $\gcd(d, 16) = g$, the cycle partitions into $g$ disjoint loops of length $16/g$. Adjacent LEDs along a chain share the exact same electrical net at their touching cathode--anode interface, enabling merged copper pads with a single shared via per junction and packing 216 LEDs symmetrically into a $16 \times 16$ circular disc ($8{+}10{+}12{+}14{+}8{\times}16{+}14{+}12{+}10{+}8 = 216$) via a 216-entry lookup table (\texttt{charlie\_map.h}).
+\end{enumerate}
+
+\subsection{Desktop Core Verification and Benchmarks}
+The C++17 core (\texttt{core/fluid\_sim.cpp}) was compiled with \texttt{-O3} and validated via the automated verification suite (\texttt{./build/fluid\_sim\_cli --test}). Static memory measurements confirm \texttt{sizeof(Particle) = 16\,B}, \texttt{sizeof(LedPixel) = 12\,B}, and total simulator footprint \texttt{sizeof(FluidSimulator) = 5{,}640\,B} (\textbf{5.51\,KB}, or \textbf{8.6\%} of STM32F401 64\,KB SRAM) with zero runtime heap allocations. Table~\ref{tab:benchmarks} reports performance across fill presets ($\Delta t = 0.025$\,s). In addition, a 10,000-step extreme shock stress test preserved 28/28 particles with zero boundary escapes ($R > 1.0$) and zero NaN errors, while the impulse decay test measured 3 oscillation half-cycles with a 3.65\,s settling time.
+
+\begin{table}[htbp]
+\caption{Validated C++17 Desktop Simulation Performance Across Fill Levels}
+\label{tab:benchmarks}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Fill Level} & \textbf{Particles ($N$)} & \textbf{Lit LEDs} & \textbf{Step Time} & \textbf{PC FPS} \\
+\midrule
+20\%  & 8   & 35  & 0.0047\,ms & 214,679 \\
+40\%  & 18  & 75  & 0.0098\,ms & 101,612 \\
+\textbf{60\% (Nominal)} & \textbf{28} & \textbf{126} & \textbf{0.0162\,ms} & \textbf{61,807} \\
+80\%  & 40  & 172 & 0.0226\,ms & 44,209  \\
+100\% (Full) & 52  & 193 & 0.0371\,ms & 26,980 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+%% =========================================================================
+%% SECTION IV: DEPLOYMENT ON PREVIOUS TEAM'S PLATFORM
+%% =========================================================================
+\section{Deployment and Tuning on Inherited Hardware}
+
+Prior to ordering custom PCBs, the full embedded PBF engine was ported and verified on the hardware prototype inherited from the previous year's team: an \texttt{STM32 NUCLEO-L432KC} (ARM Cortex-M4 @ 80\,MHz, FPU, 64\,KB SRAM, 256\,KB Flash), a ribbon-connected circular 216-LED matrix (\texttt{D04..D237}), and an \texttt{MPU-6050} 6-axis IMU. Mapping matrix line \texttt{L[0]} to \texttt{PB3} preserved hardware ST-Link UART (\texttt{PA2/PA15} @ 115200\,baud) for live telemetry and CLI injection.
+
+\subsection{Hardware Defects and Firmware Workarounds}
+Initial bring-up exposed severe display and sensor artifacts---brightly stuck LEDs \texttt{D81/D82}, phantom diagonal streaks, visible strobe flicker, a $45^\circ$ tilt bias, and four dark bottom LEDs. Reverse-engineering the inherited wiring resolved five root causes (Table~\ref{tab:bringup_fixes}).
+
+\begin{table}[htbp]
+\caption{Inherited Platform Defects and Firmware Workarounds}
+\label{tab:bringup_fixes}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{p{2.2cm}p{2.9cm}p{3.4cm}}
+\toprule
+\textbf{Observed Defect} & \textbf{Hardware Root Cause} & \textbf{Firmware Workaround} \\
+\midrule
+I2C / LED bus collision & Solder bridges \texttt{SB16}/\texttt{SB18} short \texttt{PB6} (SCL) to \texttt{PA6} (\texttt{L[2]}) and \texttt{PB7} (SDA) to \texttt{PA5} (\texttt{L[12]}). & Time-division multiplexing: all 14 non-I2C lines placed in Hi-Z \texttt{INPUT} during IMU reads. \\
+\addlinespace
+Clamped \texttt{SDA} \& stuck \texttt{D81/D82} & Anti-parallel \texttt{D81/D82} across \texttt{L[2]/L[12]} created false \texttt{I2C START} edges on \texttt{SDA}, causing MPU-6050 to hold \texttt{SDA} low. & \texttt{pulseLedSafe()}: pulls \texttt{SCL} low ($<0.5\,\mu\text{s}$) prior to \texttt{SDA} falling transitions; 9-clock bus recovery on start. \\
+\addlinespace
+Phantom diagonal ghosting & External $4.7\,\text{k}\Omega$ I2C pull-ups biased shared anodes above LED threshold when other lines went \texttt{LOW}. & Active \texttt{INPUT\_PULLDOWN} on \texttt{PA5/PA6/PB6/PB7} between LED pulses to bleed parasitic capacitance. \\
+\addlinespace
+$45^\circ$ gravity tilt offset & \texttt{MPU-6050} physically soldered at $45^\circ$ relative to board axes. & Software $+\pi/4$ 2D rotation matrix plus one-key \texttt{[C]} horizon calibration. \\
+\addlinespace
+4 dark LEDs in row \texttt{R15} & Legacy firmware capped \texttt{TOTAL\_LEDS = 212}, omitting \texttt{D234..D237}. & Corrected array bound to exact physical count $36 + 144 + 36 = 216$ LEDs. \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\subsection{Bottleneck Analysis and 60 FPS Dynamic Tuning}
+Profiling on the 80\,MHz Cortex-M4 isolated the true system bottleneck:
+\begin{enumerate}
+    \item \emph{Physics CPU Budget:} One full PBF step for 28 particles (4 solver iterations, boundary projection, XSPH, and \texttt{sqrtf}-free KDE) executes in $\approx 0.25$\,ms ($\approx 4{,}000$\,FPS theoretical ceiling, $\approx 1.5\%$ CPU load at 60\,FPS).
+    \item \emph{I2C Bus Budget:} Burst-reading 4 accelerometer bytes (\texttt{0x3B..0x3E}) at 400\,kHz requires $\ge 160\,\mu\text{s}$ on the wire ($\approx 65$ clock cycles) plus software/GPIO switching overhead, totaling $\approx 0.2$\,ms per read ($\approx 1\%$ of the 20\,ms polling period at 50\,Hz). Note that in the inherited-board bring-up firmware (\texttt{docs/main\_stm32\_stable\_backup.cpp}, representing the 40\,FPS baseline), the MPU-6050 gyroscope was not polled ($\omega_z = 0$) and rotational swirl was triggered via serial \texttt{R}/\texttt{E} commands.
+    \item \emph{Charlieplexing Optical POV Limit:} Because LEDs are scanned sequentially, simulating 60\% fill lights $\approx 97$ LEDs, of which $\approx 80$ dense-core LEDs receive the maximum $18\,\mu\text{s}$ pulse, yielding a pulse sum of $T_{\text{scan}} \approx 1.6$\,ms per sweep ($\approx 600$\,Hz refresh before pin-switching overhead). Long pauses between physics steps or $45\,\mu\text{s}$ pulses dropped refresh below 180\,Hz, producing flicker, whereas $\approx 600$\,Hz eliminates visible strobe flicker.
+\end{enumerate}
+
+By compressing LED pulses to $5\text{--}18\,\mu\text{s}$, interleaving \texttt{scanOnce()} directly inside the physics step, raising IMU polling to 50\,Hz with an 85\%/15\% exponential filter, and applying empirical gravity scaling ($18.5\,\text{m/s}^2$) while intentionally retaining $\Delta t = 0.025$\,s at 60\,FPS ($1.5\times$ real-time simulation speed for livelier motion), fluid responsiveness improved dramatically (Table~\ref{tab:tuning}).
+
+\begin{table}[htbp]
+\caption{Baseline vs. Tuned 60\,FPS Parameters on Inherited Hardware}
+\label{tab:tuning}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcc}
+\toprule
+\textbf{Metric / Parameter} & \textbf{Baseline Bring-Up (Repo)} & \textbf{Optimized 60\,FPS Mode} \\
+\midrule
+Simulation Loop Rate        & 40\,FPS ($\Delta t = 0.025$\,s)    & \textbf{60\,FPS} ($\Delta t = 0.025$\,s, $1.5\times$ speed) \\
+LED Pulse Duration          & $12\text{--}45\,\mu\text{s}$       & \textbf{$5\text{--}18\,\mu\text{s}$} \\
+POV Matrix Refresh Rate     & $\approx 160\text{--}200$\,Hz (flicker) & \textbf{$\approx 600$\,Hz (flicker-free)} \\
+IMU Sample Rate             & 25\,Hz (40\,ms period)             & \textbf{50\,Hz (20\,ms period)} \\
+Accelerometer Filter (Old/New) & 35\% / 65\%                     & \textbf{15\% / 85\%} \\
+Sensor Response Latency     & $\approx 70$\,ms                   & \textbf{$<25$\,ms (instantaneous)} \\
+Effective Gravity Scale     & $9.81\,\text{m/s}^2$               & \textbf{$18.5\,\text{m/s}^2$ ($\approx 1.89g_0$)} \\
+Damping / XSPH Viscosity    & $\alpha = 0.988$, $c = 0.015$      & \textbf{$\alpha = 0.992$, $c = 0.010$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+%% =========================================================================
+%% SECTION V: CUSTOM 4-LAYER PCB ARCHITECTURE & POWER BUDGET
+%% =========================================================================
+\section{Finalized Custom 4-Layer PCB and Power Budget}
+
+\subsection{Custom PCB Architecture and Design Improvements}
+Every hardware limitation discovered on the inherited prototype was eliminated in our finalized KiCad~9 design, generated programmatically from a single-source netlist specification and routed as a 4-layer circular board ($42.1 \times 44.1$\,mm Gerber bounding box: $\varnothing 42$\,mm disc with a 2\,mm USB-C edge tab, 1.6\,mm FR4, Lead-Free HASL finish).
+
+\begin{itemize}
+    \item \emph{4-Layer Stackup \& Routing Integrity:} \texttt{F.Cu} hosts exclusively the 216 blue \texttt{KT-0603B} LEDs; \texttt{In1.Cu}, \texttt{In2.Cu}, and \texttt{B.Cu} carry \texttt{GND} copper pours (0.30\,mm edge setback), while signal and power traces are routed across all four layers (\texttt{F.Cu}, \texttt{In1.Cu}: 246 segments, \texttt{In2.Cu}: 265 segments, \texttt{B.Cu}: 526 segments). \texttt{B.Cu} hosts the MCU, IMU, power subsystem, and USB-C receptacle. The finalized board uses 176 vias ($168 \times 0.42/0.20$\,mm and $8 \times 0.45/0.20$\,mm), 0.095\,mm minimum trace width, and 0.127\,mm clearance, passing KiCad DRC (0 violations) and netlist verification (0 unconnected pads, 0 overlapping back-side footprints).
+    \item \emph{Dedicated Pin Isolation on STM32F401CCU6:} Moving to the 48-pin \texttt{UFQFPN-48} ($7 \times 7$\,mm, 84\,MHz Cortex-M4 + FPU, 256\,KB Flash, 64\,KB SRAM, 36 GPIOs) completely separates the 16 Charlieplexing lines (\texttt{CP0..CP15} on \texttt{PA2..PA10, PB0, PB1, PB10, PB12..PB15}) from \texttt{I2C1} (\texttt{PB6/PB7} with dedicated $4.7\,\text{k}\Omega$ pull-ups \texttt{R5, R6}), removing all software bus workarounds and enabling hardware-timer (\texttt{TIM2/TIM3}) direct register (\texttt{BSRR/MODER}) scanning.
+    \item \emph{Orthogonal IMU \& Interrupts:} The \texttt{LSM6DS3TR-C} (\texttt{LGA-14}) is mounted orthogonally ($0^\circ$) adjacent to the MCU with dual 100\,nF decoupling (\texttt{C14, C15}) and wake/data-ready lines \texttt{INT1} (\texttt{PA0}) and \texttt{INT2} (\texttt{PB4}).
+    \item \emph{USB-C DFU, ESD, and SWD Programming:} Unlike the Stage~1 plan that omitted an external oscillator, the finalized board includes a 25\,MHz HSE crystal (\texttt{Y1}, \texttt{X322525MOB4SI} with 10\,pF load caps \texttt{C12, C13}) enabling factory \texttt{USB DFU} flashing over \texttt{PA11/PA12} through a 16-pin USB Type-C connector (\texttt{J1}) protected by a \texttt{USBLC6-2SC6} TVS/ESD array (\texttt{U5}) and $5.1\,\text{k}\Omega$ \texttt{CC1/CC2} pull-downs (\texttt{R1, R2}). A compact 6-pin \texttt{Tag-Connect TC2030-IDC-NL} footprint (\texttt{J4}) provides pogo-pin SWD debugging alongside \texttt{BOOT0} (\texttt{TP1}, $10\,\text{k}\Omega$ pull-down \texttt{R4}) and \texttt{3V3} (\texttt{TP2}) test pads.
+    \item \emph{0\,\text{$\Omega$} Matrix Jumpers (\texttt{R9..R24}):} Stage~1 specified $33\text{--}47\,\Omega$ current-limiting resistors; the finalized design populates $0\,\Omega$ 0402 resistors on \texttt{CP0..CP15} to preserve voltage headroom for blue LEDs ($V_f \approx 3.1$\,V nominal) at a 3.3\,V supply while bounding instantaneous current via GPIO driver impedance and $5\text{--}18\,\mu\text{s}$ POV pulses.
+\end{itemize}
+
+\subsection{Updated Power, Charging, and Battery Telemetry Math}
+The Stage~1 \texttt{TP4056} charger and external status LEDs were replaced by a compact \texttt{MCP73831T-2ACI/OT} (\texttt{U3}, \texttt{SOT-23-5}) linear Li-Po charger paired with an \texttt{XC6206P332MR-G} 3.3\,V LDO (\texttt{U4}, \texttt{SOT-23-3}, $200$\,mA rating, $1\,\mu\text{A}$ quiescent). Charge current is programmed via $R_3 = 6.8\,\text{k}\Omega$:
+\begin{equation}
+    I_{\text{chg}} = \frac{1000\,\text{V}}{R_{\text{PROG}}} = \frac{1000\,\text{V}}{6{,}800\,\Omega} \approx 147\,\text{mA} \quad (\approx 0.49C),
+\end{equation}
+fully recharging the 300\,mAh cell in $\approx 2.0\text{--}2.5$\,h, while \texttt{CHG\_STAT} reports charge status directly to MCU pin \texttt{PC13}. Real-time battery voltage is monitored on \texttt{PA1} (ADC) through a $220\,\text{k}\Omega / 220\,\text{k}\Omega$ divider (\texttt{R7, R8}) filtered by \texttt{C16} (100\,nF):
+\begin{align}
+    V_{\text{SENSE}} &= \frac{220\,\text{k}\Omega}{220\,\text{k}\Omega + 220\,\text{k}\Omega}\,V_{\text{BAT}} = 0.5\,V_{\text{BAT}}, \\
+    I_{\text{div}} &= \frac{4.2\,\text{V}}{440\,\text{k}\Omega} \approx 9.5\,\mu\text{A}.
+\end{align}
+
+Table~\ref{tab:power} summarizes the updated continuous current draw at 3.3\,V. Because Charlieplexing illuminates only a single LED at any instant, with a 3.3\,V rail, a blue LED forward drop of $V_f \approx 2.9\text{--}3.1$\,V, and $0\,\Omega$ series jumpers, the remaining $\approx 0.2\text{--}0.4$\,V drops across the two active GPIO driver resistances ($\approx 25\text{--}50\,\Omega$ each), bounding instantaneous and average matrix current to $\approx 5$\,mA typical ($\le 8$\,mA worst-case). Combined with STM32F401CCU6 Run-mode draw at 84\,MHz (12.3\,mA typ. with peripherals off per datasheet, $\approx 15$\,mA typ. / 18\,mA worst-case with active GPIO/I2C/timers) and LSM6DS3TR-C combo mode (0.90\,mA typ., 1.25\,mA max), total draw is $20.92\text{--}27.27$\,mA. Using a 3.7\,V 300\,mAh Li-Po cell (model 502030) with a 0.85 usable capacity factor for LDO dropout near end-of-discharge gives autonomous runtime $t_{\text{run}}$:
+\begin{equation}
+    t_{\text{run}} = \frac{300\,\text{mAh} \times 0.85}{I_{\text{tot}}} \approx
+    \begin{cases}
+        9.35\,\text{h}, & I_{\text{tot}}{=}27.27\,\text{mA (max)}, \\
+        12.19\,\text{h}, & I_{\text{tot}}{=}20.92\,\text{mA (typ.)},
+    \end{cases}
+\end{equation}
+exceeding the $\ge 5$\,h autonomy requirement.
+
+\begin{table}[htbp]
+\caption{Updated System Power Consumption (Finalized Custom PCB)}
+\label{tab:power}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcr}
+\toprule
+\textbf{Subsystem} & \textbf{Operating Mode} & \textbf{Current (mA)} \\
+\midrule
+STM32F401CCU6 MCU         & 84\,MHz Run, active peripherals    & 15.00--18.00\,mA \\
+LED Matrix (216$\times$KT-0603B) & Single-LED POV ($R_{\text{GPIO}}$ limited) & 5.00--8.00\,mA \\
+LSM6DS3TR-C IMU           & Accel + gyro combo (104\,Hz)       & 0.90--1.25\,mA \\
+XC6206P332MR-G LDO        & 3.3\,V quiescent current           & 0.001\,mA \\
+VBAT\_SENSE + MCP73831    & Divider ($9.5\,\mu\text{A}$) + standby & $\approx 0.015$\,mA \\
+\midrule
+\textbf{Total System Draw}&                                    & \textbf{20.92--27.27\,mA} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+%% =========================================================================
+%% SECTION VI: BILL OF MATERIALS AND MANUFACTURING COST
+%% =========================================================================
+\section{Finalized Bill of Materials and Placed Manufacturing Order}
+
+Factory double-sided automated assembly (\textbf{JLCPCB PCBA}) mounts all \textbf{263 SMD components} per board (216 LEDs on \texttt{F.Cu}; 47 components on \texttt{B.Cu}: 5 ICs, 1 crystal, 1 USB-C receptacle, and 40 0402/0603 passives), avoiding manual soldering defects on fine-pitch 0402/0603, \texttt{QFN-48}, and \texttt{LGA-14} packages. To optimize prototype cost under JLCPCB's 5-board bare PCB minimum, we have already placed the production order for \textbf{5 bare 4-layer PCBs} with automated assembly on \textbf{2 boards} (526 placed parts total, leaving 3 unpopulated spare PCBs); the batch is currently in fabrication and assembly.
+
+Table~\ref{tab:bom_components} lists the exact 18-item BOM from our submitted JLCPCB/LCSC order. Net component cost is \textbf{\$12.33 per board} (\textbf{\$24.67} net for 2 boards; $\approx\mathbf{\$26.28}$ including JLCPCB feeder attrition and minimum reel quantities).
+
+\begin{table}[htbp]
+\caption{Ordered SMD Bill of Materials (Per-Board and 2-Board PCBA Order)}
+\label{tab:bom_components}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{llccrr}
+\toprule
+\textbf{Designators} & \textbf{Part / Value (Pkg)} & \textbf{LCSC \#} & \textbf{Class} & \textbf{Qty (1 / 2 bd)} & \textbf{2\,bd Net} \\
+\midrule
+U1 & STM32F401CCU6 (QFN-48) & C79861 & Ext. & 1 / 2 & \$15.48 \\
+D1--D216 & KT-0603B Blue LED (0603) & C2288 & Ext. & 216 / 432 & \$3.54 \\
+U2 & LSM6DS3TR-C IMU (LGA-14) & C967633 & Ext. & 1 / 2 & \$2.64 \\
+U3 & MCP73831T-2ACI/OT (SOT-23-5) & C424093 & Ext. & 1 / 2 & \$1.58 \\
+U5 & USBLC6-2SC6 ESD (SOT-23-6) & C7519 & Ext. & 1 / 2 & \$0.31 \\
+U4 & XC6206P332MR-G LDO (SOT-23-3) & C5446 & Basic & 1 / 2 & \$0.28 \\
+J1 & TYPE-C-31-M-12 16P USB-C & C165948 & Ext. & 1 / 2 & \$0.37 \\
+Y1 & X322525MOB4SI 25\,MHz (3225) & C9006 & Basic & 1 / 2 & \$0.19 \\
+C1, C2, C5, C6 & 4.7\,$\mu$F 16\,V X5R (0603) & C19666 & Basic & 4 / 8 & \$0.12 \\
+C7--C11, C14--C16 & 100\,nF 16\,V X7R (0402) & C1525 & Basic & 8 / 16 & \$0.04 \\
+C3, C4 & 1\,$\mu$F 25\,V X5R (0402) & C52923 & Basic & 2 / 4 & \$0.02 \\
+C12, C13 & 10\,pF 50\,V C0G (0402) & C32949 & Basic & 2 / 4 & \$0.02 \\
+R9--R24 & 0\,$\Omega$ Matrix Jumpers (0402) & C17168 & Basic & 16 / 32 & \$0.04 \\
+R1, R2 & 5.1\,k$\Omega$ CC Pull-Down (0402) & C25905 & Basic & 2 / 4 & \$0.01 \\
+R5, R6 & 4.7\,k$\Omega$ I2C Pull-Up (0402) & C25900 & Basic & 2 / 4 & \$0.01 \\
+R4 & 10\,k$\Omega$ BOOT0 Pull-Down (0402) & C25744 & Basic & 1 / 2 & $<$0.01 \\
+R7, R8 & 220\,k$\Omega$ VBAT Divider (0402) & C25767 & Ext. & 2 / 4 & \$0.01 \\
+R3 & 6.8\,k$\Omega$ PROG Limit (0402) & C25917 & Ext. & 1 / 2 & $<$0.01 \\
+\midrule
+\multicolumn{4}{l}{\textbf{Total Placed SMD Parts (\$12.33/board net)}} & \textbf{263 / 526} & \textbf{\$24.67}$^*$ \\
+\bottomrule
+\multicolumn{6}{l}{$^*$Net placed cost for 2 boards; with JLCPCB attrition and minimum reel quantities: $\approx\$26.28$.}
+\end{tabular}%
+}
+\end{table}
+
+Across the placed JLCPCB order, total cost comprises 5 bare 4-layer PCBs (\$51.60), fixed PCBA NRE (\$95.94 for setup, stencil, and extended-part feeder loading), 2-board SMD components ($\approx\$26.28$ with attrition), and proportional SMT placement/joint fees ($\approx\$5.96$), giving an order total of $\approx\mathbf{\$179.78}$. Once the assembled boards arrive, off-board integration requires only manually soldering one 3.7\,V 300\,mAh Li-Po cell (\texttt{502030}, $\approx\$2.70$ per assembled unit) to \texttt{BAT+}/\texttt{BAT-} pads (\texttt{J2, J3}) and housing the electronics in the 3D-printed enclosure with frosted acrylic diffuser (Milestone~4).
+
+%% =========================================================================
+%% SECTION VII: PROJECT ROADMAP AND STATUS
+%% =========================================================================
+\section{Project Roadmap and Stage~2 Status}
+\begin{enumerate}
+    \item \emph{Milestone 1 (Defense 1 --- Completed):} C++17 PBF core validated on desktop; Charlieplexing concept, baseline power budget, and procurement plan established.
+    \item \emph{Milestone 2 (Pre-Defense 2 --- Completed):} Deployed PBF engine and tuned 60\,FPS / $\approx 600$\,Hz POV parameters on inherited \texttt{NUCLEO-L432KC} hardware; finalized 4-layer KiCad schematic/PCB (\texttt{STM32F401CCU6}, \texttt{LSM6DS3TR-C}, \texttt{MCP73831}) and placed the JLCPCB PCBA order (5 bare PCBs, 2 assembled units, $\approx\$179.78$; currently in fabrication and assembly).
+    \item \emph{Milestone 3 (Defense 2 --- In Progress):} Receive the ordered assembled custom PCBs upon delivery; flash firmware via SWD Tag-Connect or USB-C DFU; bring up isolated \texttt{I2C1} IMU sensing and timer-driven \texttt{BSRR/MODER} Charlieplexing on \texttt{STM32F401CCU6}.
+    \item \emph{Milestone 4 (Final Defense --- Planned):} Fabricate Fusion~360 3D-printed enclosure ($\varnothing 45 \times 11.5$\,mm) and frosted acrylic optical diffuser; solder 300\,mAh Li-Po battery; conduct full thermal, autonomy, and shock validation.
+\end{enumerate}
+
+%% =========================================================================
+%% REFERENCES
+%% =========================================================================
+\begin{thebibliography}{00}
+\bibitem{macklin2013} M. Macklin and M. M{\"u}ller, ``Position based fluids,'' \textit{ACM Transactions on Graphics (TOG)}, vol. 32, no. 4, pp. 1--12, 2013.
+\bibitem{charlieplexing} M. Lancaster, ``Charlieplexing: Reduced pin-count LED displays,'' \textit{Microchip Technology Inc. Application Note AN188}, 2001.
+\bibitem{muller2003} M. M{\"u}ller, D. Charypar, and M. Gross, ``Particle-based fluid simulation for interactive applications,'' in \textit{Proc. 2003 ACM SIGGRAPH/Eurographics Symposium on Computer Animation}, 2003, pp. 154--164.
+\end{thebibliography}
+
+\end{document}
