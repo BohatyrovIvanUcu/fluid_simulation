@@ -32,3 +32,12 @@ __MACOSX/
 *.lck
 *.orig
 
+
+# macOS
+.DS_Store
+
+# Local project notes (pendant order context)
+pendant/CONTEXT.md
+
+# Local firmware backups (not for git)
+firmware_backups/

@@ -16,15 +16,25 @@ An autonomous, wearable smart pendant ($\varnothing 45$\,mm, 11.5\,mm depth) tha
 ---
 
 ## Key Engineering Specifications
-* **Display Matrix**: 240 discrete SMD 0603 Blue LEDs arranged in a circular grid ($\varnothing 42$\,mm active PCB).
-* **Display Driving**: **Charlieplexing** ($N(N-1) = 16 \times 15 = 240$ LEDs using only 16 MCU GPIO pins).
+
+The project has two hardware prototypes. Firmware for each one lives in [`firmware/`](firmware/README.md).
+
+### Prototype 1 — lab mock-up on the previous team's matrix (working)
+* **Display Matrix**: `p15x16` board from the previous year's team, $\varnothing 66.6$\,mm, 216 LEDs.
+* **Display Driving**: **Charlieplexing** on 16 GPIO lines (up to $16 \times 15 = 240$ LEDs; 216 populated).
+* **Microcontroller**: NUCLEO-L432KC (ARM Cortex-M4F @ 80\,MHz, 64\,KB SRAM), wired to the matrix.
+* **Sensor**: GY-521 module (MPU-6050 or an MPU-6500 clone) on bit-banged I2C.
+* **Power**: Li-Po 603040 with a power button, or USB.
+* **Firmware**: real-time water at 60 FPS, 22 particles, surface tension, STOP1 deep sleep and a watchdog — [`firmware/matrix_l432kc/`](firmware/matrix_l432kc/README.md).
+
+### Prototype 2 — custom pendant PCB ($\varnothing 42$\,mm)
+* **Display Matrix**: 216 SMD 0603 LEDs on the front of a 4-layer $\varnothing 42$\,mm PCB, Charlieplexed on 16 lines.
+* **Microcontroller**: STM32F401CCU6 (UFQFPN-48, Cortex-M4 @ 84\,MHz with hardware single-precision FPU).
+* **Sensor**: LSM6DS3TR-C 6-axis ultra-low-power IMU (0.9\,mA active, I2C @ 400\,kHz, 104\,Hz sampling), on its own pins, separate from the matrix.
+* **Power Subsystem**: single-cell 3.7\,V Li-Po with MCP73831 USB Type-C charging and XC6206 3.3\,V LDO regulator.
+* **Battery Runtime (design estimate)**: $\ge 6.2$ hours at 40.95\,mA average draw with a 300\,mAh cell.
 * **Target Refresh Rate**: 40–60 FPS.
-* **Microcontroller Strategy**:
-  * *Prototyping / Lab bring-up:* NUCLEO-L432KC (ARM Cortex-M4 @ 80\,MHz, 64\,KB SRAM).
-  * *Final Custom PCB:* Standalone STM32F401CCU6 (UFQFPN-48, Cortex-M4 @ 84\,MHz with hardware single-precision FPU).
-* **Sensor**: LSM6DS3 6-axis ultra-low-power IMU (0.9\,mA active, I2C @ 400\,kHz, 104\,Hz sampling).
-* **Power Subsystem**: Single 3.7\,V 300\,mAh Li-Po battery (model 502030) with TP4056 USB Type-C charging and XC6206 3.3\,V LDO regulator.
-* **Battery Runtime**: $\ge 6.2$ hours continuous runtime at 40.95\,mA average draw.
+* **Firmware**: not written yet — [`firmware/pendant_f401/`](firmware/pendant_f401/README.md).
 
 ---
 
@@ -83,7 +93,7 @@ make benchmark
 ---
 
 ## Documentation & Reports
-* **STM32 Firmware (`80 MHz` / `48 MHz Low-Power` + `STOP2` Sleep)**: [`firmware/matrix_l432kc/README.md`](firmware/matrix_l432kc/README.md)
+* **STM32 Firmware** (which prototype runs which firmware, plus archived versions): [`firmware/README.md`](firmware/README.md)
 * **IEEE Defense 1 Report LaTeX**: [`docs/report_ieee_defense1.tex`](docs/report_ieee_defense1.tex)
 * **IEEE Defense 2 Report LaTeX**: [`docs/report_ieee_defense2.tex`](docs/report_ieee_defense2.tex)
 * **Overleaf Project**: Maintained collaboratively for Defense evaluation.
