@@ -51,7 +51,7 @@ The project has two hardware prototypes. Firmware for each one lives in [`firmwa
 * **Power Subsystem**: single-cell 3.7\,V Li-Po with MCP73831 USB Type-C charging and XC6206 3.3\,V LDO regulator.
 * **Battery Runtime (design estimate)**: $\ge 6.2$ hours at 40.95\,mA average draw with a 300\,mAh cell.
 * **Target Refresh Rate**: 40–60 FPS.
-* **Firmware**: not written yet — [`firmware/pendant_f401/`](firmware/pendant_f401/README.md).
+* **Firmware**: port of the prototype 1 firmware (STM32F401 + LSM6DS3) — [`firmware/pendant_f401/`](firmware/pendant_f401/README.md).
 
 ---
 

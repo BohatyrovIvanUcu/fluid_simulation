@@ -21,7 +21,7 @@
 | [`production/`](production/) | файли для виробництва (див. нижче) |
 | [`preview/`](preview/) | `preview_board.html` — інтерактивне прев'ю плати в браузері; `generate_preview.py` генерує його з KiCad |
 | [`enclosure/`](enclosure/) | корпус: генератор, перевірка проти плати з KiCad, STL для друку, рендери |
-| [`../../firmware/pendant_f401/`](../../firmware/pendant_f401/) | прошивка цієї плати (ще не написана) |
+| [`../../firmware/pendant_f401/`](../../firmware/pendant_f401/) | прошивка цієї плати (порт прошивки прототипу 1) |
 
 ### `production/`
 
