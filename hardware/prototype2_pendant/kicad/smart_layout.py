@@ -135,7 +135,7 @@ def add_track(board, x1, y1, x2, y2, layer, net_obj, width_mm=0.20):
 
 
 def main():
-    base_dir = "/home/ivan/67_poc/fluid_simulation_project/kicad_plata/plata"
+    base_dir = os.path.dirname(os.path.abspath(__file__))
     fproot = "/usr/share/kicad/footprints"
     csv_path = os.path.join(base_dir, "leds.csv")
     parts_path = os.path.join(base_dir, "pendant_parts.json")

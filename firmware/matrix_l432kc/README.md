@@ -11,7 +11,7 @@
 | Акселерометр | модуль GY-521 (MPU-6050 або клон MPU-6500), бітбенг-I2C: SDA = D4 (PB7), SCL = D5 (PB6) |
 | Живлення | Li-Po через кнопку або USB Nucleo |
 
-Розпіновка ліній матриці: [`docs/MATRIX_PINOUT_AND_TOPOLOGY.md`](../../docs/MATRIX_PINOUT_AND_TOPOLOGY.md).
+Розпіновка ліній матриці: [`docs/hardware/MATRIX_PINOUT_AND_TOPOLOGY.md`](../../docs/hardware/MATRIX_PINOUT_AND_TOPOLOGY.md).
 
 > Не вмикай одночасно живлення від USB і від акумулятора (кнопку): два джерела будуть з'єднані між собою.
 

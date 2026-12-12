@@ -41,3 +41,6 @@ pendant/CONTEXT.md
 
 # Local firmware backups (not for git)
 firmware_backups/
+
+# Local archive (not for git)
+local_archive/

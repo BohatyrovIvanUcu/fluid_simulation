@@ -1,7 +1,7 @@
 # Autonomous Interactive Fluid Simulation Pendant
 > **UCU Robotics and Embedded Systems — Defense 1 Proof of Concept (October 2026)**
 
-An autonomous, wearable smart pendant ($\varnothing 45$\,mm, 11.5\,mm depth) that simulates real-time interactive fluid dynamics responding to physical tilting and acceleration. Built on an ARM Cortex-M microcontroller driving a custom circular matrix of 240 Charlieplexed LEDs with zero dynamic allocations.
+An autonomous, wearable smart pendant ($\varnothing 45$\,mm, 11.5\,mm depth) that simulates real-time interactive fluid dynamics responding to physical tilting and acceleration. Built on an ARM Cortex-M microcontroller driving a custom circular matrix of 216 Charlieplexed LEDs with zero dynamic allocations.
 
 ---
 
@@ -12,6 +12,23 @@ An autonomous, wearable smart pendant ($\varnothing 45$\,mm, 11.5\,mm depth) tha
 * **Andriy Antoniuk** (`a.antoniuk.pn@ucu.edu.ua`) — Power Subsystem (Battery/LDO/Charger), Bill of Materials & Procurement
 * **Daryna Shevchuk** (`shevchuk.d@ucu.edu.ua`) — Mentor assistant
 * **Mentor**: Oleksiy Hoyev (Software Engineer, Sigma Software)
+
+---
+
+## Repository Structure
+```
+fluid_simulation/
+├── simulation/     C++17 fluid engine + interactive terminal CLI, tests and benchmarks (PC)
+├── firmware/       STM32 firmware for each prototype (+ archived versions)
+├── hardware/       both prototypes: KiCad projects, production files, 3D-printed enclosures
+└── docs/           Defense reports, presentation guide, matrix pinout, project checklist
+```
+
+| | Prototype 1 — mock-up on the previous team's matrix | Prototype 2 — custom pendant PCB |
+| :--- | :--- | :--- |
+| Hardware | [`hardware/prototype1_p15x16/`](hardware/prototype1_p15x16/README.md) | [`hardware/prototype2_pendant/`](hardware/prototype2_pendant/README.md) |
+| Firmware | [`firmware/matrix_l432kc/`](firmware/matrix_l432kc/README.md) | [`firmware/pendant_f401/`](firmware/pendant_f401/README.md) |
+| Enclosure | [`hardware/prototype1_p15x16/enclosure/`](hardware/prototype1_p15x16/enclosure/README.md) | [`hardware/prototype2_pendant/enclosure/`](hardware/prototype2_pendant/enclosure/README.md) |
 
 ---
 
@@ -65,6 +82,7 @@ To operate within strict embedded constraints ($\le 64$\,KB RAM, low CPU budget)
 
 ### Build the Project:
 ```bash
+cd simulation
 make
 ```
 
@@ -94,6 +112,8 @@ make benchmark
 
 ## Documentation & Reports
 * **STM32 Firmware** (which prototype runs which firmware, plus archived versions): [`firmware/README.md`](firmware/README.md)
-* **IEEE Defense 1 Report LaTeX**: [`docs/report_ieee_defense1.tex`](docs/report_ieee_defense1.tex)
-* **IEEE Defense 2 Report LaTeX**: [`docs/report_ieee_defense2.tex`](docs/report_ieee_defense2.tex)
+* **Hardware** (both prototypes, PCB production files, enclosures): [`hardware/README.md`](hardware/README.md)
+* **IEEE Defense 1 Report LaTeX**: [`docs/reports/report_ieee_defense1.tex`](docs/reports/report_ieee_defense1.tex)
+* **IEEE Defense 2 Report LaTeX**: [`docs/reports/report_ieee_defense2.tex`](docs/reports/report_ieee_defense2.tex)
+* **All documents**: [`docs/README.md`](docs/README.md)
 * **Overleaf Project**: Maintained collaboratively for Defense evaluation.

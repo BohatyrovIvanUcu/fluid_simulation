@@ -1,0 +1,6 @@
+manifold3d
+numpy
+trimesh
+scipy
+networkx
+matplotlib

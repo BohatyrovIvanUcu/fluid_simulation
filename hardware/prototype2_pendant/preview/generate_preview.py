@@ -8,10 +8,11 @@ import math
 import os
 import re
 
-BOARD_PCB = "kicad_plata/plata/pendant.kicad_pcb"
-PARTS_JSON = "kicad_plata/plata/pendant_parts.json"
-LEDS_CSV = "kicad_plata/plata/leds.csv"
-OUT_HTML = "kicad_plata/preview_board.html"
+HERE = os.path.dirname(os.path.abspath(__file__))
+BOARD_PCB = os.path.join(HERE, "..", "kicad", "pendant.kicad_pcb")
+PARTS_JSON = os.path.join(HERE, "..", "kicad", "pendant_parts.json")
+LEDS_CSV = os.path.join(HERE, "..", "kicad", "leds.csv")
+OUT_HTML = os.path.join(HERE, "preview_board.html")
 
 def parse_pcb():
     with open(BOARD_PCB, "r", encoding="utf-8") as f:

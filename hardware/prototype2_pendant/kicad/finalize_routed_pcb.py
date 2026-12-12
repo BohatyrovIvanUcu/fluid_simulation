@@ -7,9 +7,9 @@ connections (U1.9 +3V3 and C11.1 NRST) to achieve 0 DRC violations and 0 unconne
 """
 import pcbnew
 
-PCB_IN = "/home/ivan/67_poc/fluid_simulation_project/kicad_plata/plata/pendant.kicad_pcb"
+PCB_IN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pendant.kicad_pcb")
 SES_IN = "/tmp/pendant_smart.ses"
-PCB_OUT = "/home/ivan/67_poc/fluid_simulation_project/kicad_plata/plata/pendant.kicad_pcb"
+PCB_OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pendant.kicad_pcb")
 
 
 def mm(v):
