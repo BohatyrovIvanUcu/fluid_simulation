@@ -44,3 +44,10 @@ firmware_backups/
 
 # Local archive (not for git)
 local_archive/
+
+# Unofficial notes: never commit (speech scripts, personal checklists)
+CHECKLIST*.md
+**/CHECKLIST*.md
+docs/defense/
+*PRESENTATION_GUIDE*
+*presentation_guide*
